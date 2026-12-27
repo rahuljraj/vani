@@ -108,11 +108,10 @@ void main() {
         {'package': 'com.spotify.music', 'query': 'arijit singh'});
   });
 
-  // What the app should do. These fail today: "phone", "message" and "rasta"
-  // each point at one app (Amazon, WhatsApp, Maps), and that app's name gets
-  // added to the front of the contact or place, e.g. "amazon papa". The
-  // "phone" ones do work on phones that have an app called "Phone".
-  group('app name added to the contact or place', () {
+  // Words like "phone", "message" and "rasta" hint at one app (Amazon,
+  // WhatsApp, Maps). That app's name must not end up in what the user asked
+  // for: "papa ko phone lagao" once looked for a contact called "amazon papa".
+  group('app name is not added to the contact or place', () {
     expectCommand('mummy ji ko phone', 'phone_dial', {'contact': 'mummy ji'});
     expectCommand('papa ko phone lagao', 'phone_dial', {'contact': 'papa'});
     expectCommand('mummy ko message karo', 'whatsapp_open', {'contact': 'mummy'});
@@ -120,7 +119,11 @@ void main() {
         {'destination': 'surat station'});
     expectCommand('surat railway station navigate karo', 'maps_navigate',
         {'destination': 'surat railway station'});
-  }, skip: 'Known problem in today\'s app. Needs its own fix.');
+    expectCommand('papa ko message kar do main aa raha hoon', 'whatsapp_open',
+        {'contact': 'papa', 'message': 'main aa raha hoon'});
+    expectCommand('phone karo', 'phone_dial', {'contact': ''});
+    expectCommand('gana sunao', 'youtube_search', {'query': 'gana'});
+  });
 
   group('not understood', () {
     for (final said in ['', '   ', 'mausam kaisa hai', 'bhook lagi hai', 'photos kholo']) {
