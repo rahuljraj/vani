@@ -18,11 +18,18 @@ import '../contacts_service.dart';
 
 class ActionRouter {
   final _log      = Logger();
-  final _maps     = MapsAction();
+  final MapsAction _maps;
   final _blinkit  = BlinkitAction();
   final _swiggy   = SwiggyAction();
-  final _whatsapp = WhatsAppAction();
-  final _call     = CallAction();
+  final WhatsAppAction _whatsapp;
+  final CallAction _call;
+
+  /// The app uses the defaults. Tests pass fakes, so nothing is really
+  /// dialled, sent or opened.
+  ActionRouter({CallAction? call, MapsAction? maps, WhatsAppAction? whatsapp})
+      : _call = call ?? CallAction(),
+        _maps = maps ?? MapsAction(),
+        _whatsapp = whatsapp ?? WhatsAppAction();
 
    
    /// Set by the UI so mid-action changes (redirect, cancel) reach the screen.

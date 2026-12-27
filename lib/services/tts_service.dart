@@ -1,5 +1,6 @@
 // lib/services/tts_service.dart
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:logger/logger.dart';
 
@@ -8,6 +9,10 @@ class TtsService {
   static TtsService get instance =>
     _instance ??= TtsService._();
   TtsService._();
+
+  /// Tests replace the shared instance with a fake; null restores the real one.
+  @visibleForTesting
+  static set instanceForTest(TtsService? value) => _instance = value;
 
   final _tts = FlutterTts();
   final _log = Logger();

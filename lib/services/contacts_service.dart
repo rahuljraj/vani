@@ -4,6 +4,7 @@
 // (READ_CONTACTS via the com.vani/app_actions MethodChannel).
 // Normalized matching handles "mummy ji" → "Mummyji" vs "Mummy" cleanly.
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:string_similarity/string_similarity.dart';
@@ -19,6 +20,10 @@ class ContactsService {
   static ContactsService? _instance;
   static ContactsService get instance => _instance ??= ContactsService._();
   ContactsService._();
+
+  /// Tests replace the shared instance with a fake; null restores the real one.
+  @visibleForTesting
+  static set instanceForTest(ContactsService? value) => _instance = value;
 
   final _channel = const MethodChannel('com.vani/app_actions');
   final _log = Logger();

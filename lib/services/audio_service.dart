@@ -1,5 +1,6 @@
 // lib/services/audio_service.dart
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +11,10 @@ class AudioService {
   static AudioService get instance =>
     _instance ??= AudioService._();
   AudioService._();
+
+  /// Tests replace the shared instance with a fake; null restores the real one.
+  @visibleForTesting
+  static set instanceForTest(AudioService? value) => _instance = value;
 
   final _recorder = AudioRecorder();
   final _stt      = SpeechToText();
