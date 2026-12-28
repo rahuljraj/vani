@@ -12,9 +12,8 @@ import '../../models/vani_intent.dart';
 import '../../core/constants.dart';
 import '../app_registry.dart';
 import '../app_deep_links.dart';
-import '../confirmation_service.dart';
+import '../call_flow.dart';
 import 'torch_action.dart';
-import '../contacts_service.dart';
 
 class ActionRouter {
   final _log      = Logger();
@@ -22,27 +21,32 @@ class ActionRouter {
   final _blinkit  = BlinkitAction();
   final _swiggy   = SwiggyAction();
   final WhatsAppAction _whatsapp;
-  final CallAction _call;
+
+  /// The waiting call, if there is one. The screen shows it and can stop it.
+  late final CallFlow calls;
 
   /// The app uses the defaults. Tests pass fakes, so nothing is really
   /// dialled, sent or opened.
   ActionRouter({CallAction? call, MapsAction? maps, WhatsAppAction? whatsapp})
-      : _call = call ?? CallAction(),
-        _maps = maps ?? MapsAction(),
-        _whatsapp = whatsapp ?? WhatsAppAction();
+      : _maps = maps ?? MapsAction(),
+        _whatsapp = whatsapp ?? WhatsAppAction() {
+    calls = CallFlow(
+      call ?? CallAction(),
+      say: _say,
+      show: (line) => onStatus?.call(line),
+    );
+  }
 
    
-   /// Set by the UI so mid-action changes (redirect, cancel) reach the screen.
-  /// Everything after execute() starts — objection window, redirect, cancel —
-  /// happens inside the router, so without this the display stays frozen on
-  /// the text the screen set before calling us.
+   /// Set by the UI so changes during an action reach the screen. Without it,
+  /// the display stays on the text set before execute().
   void Function(String)? onStatus;
 
   /// Speak [message] and push the same text to the screen, so voice and
-  /// display never disagree.
-  Future<void> _say(String message) async {
+  /// display never disagree. False if it couldn't be spoken.
+  Future<bool> _say(String message) async {
     onStatus?.call(message);
-    await TtsService.instance.speak(message);
+    return TtsService.instance.speak(message);
   }
 
 
@@ -75,23 +79,6 @@ class ActionRouter {
     return c;
   }
 
-  static const _trailingConnectors = {
-    'ko', 'ka', 'ki', 'call', 'karo', 'karna', 'lagao', 'phone', 'kro',
-  };
-
-  /// Correction replies come as "<name> ko" / "<name> ko call karo" — the
-  /// trailing connectors depress contact-match scores and double the "ko"
-  /// in the re-confirm question. Strips them repeatedly from the END only,
-  /// never the middle, and never down to an empty string.
-  String _stripTrailingConnectors(String raw) {
-    final words = raw.trim().split(RegExp(r'\s+'));
-    while (words.length > 1 &&
-        _trailingConnectors.contains(words.last.toLowerCase())) {
-      words.removeLast();
-    }
-    return words.join(' ');
-  }
-
   /// v1.1 reliability bar: every route ends in the right action OR a spoken
   /// graceful failure. Nothing fails silently, nothing crashes the flow.
   Future<void> execute(VaniIntent intent) async {
@@ -107,8 +94,7 @@ class ActionRouter {
   Future<void> _execute(VaniIntent intent) async {
     _log.d('Routing: ${intent.type} → ${intent.app} action=${intent.actionCode}');
 
-    // phone_dial announces inside its objection window; speaking speakText
-    // here too would say the same "<contact> ko call kar raha hoon" twice.
+    // A call is announced by CallFlow, once it knows who the contact really is.
     if (intent.actionCode != 'phone_dial') {
       await TtsService.instance.speak(intent.speakText);
       await Future.delayed(VaniDurations.speechStartDelay);
@@ -116,92 +102,12 @@ class ActionRouter {
 
     // Action-code-first routing (handles phone_dial which has no app)
     if (intent.actionCode == 'phone_dial') {
-      final svc = ConfirmationService.instance;
       final contact = _sanitizeContact(intent.parameters['contact'] ?? '');
       if (contact.isEmpty) {
         await _speakFail('Kis ko call karna hai, dobara bolein?');
         return;
       }
-
-      // Announce-then-objection-window ("barge-in after announce"):
-      // silence = consent, a no-word cancels or redirects. Max TWO
-      // announcements (original + one redirect), never a third. Every path
-      // ends in a dial or a spoken cancel.
-      final heard1 =
-          await svc.objectionWindow('$contact ko call kar raha hoon.');
-     if (!svc.containsNo(heard1)) {
-        // Speech that is neither yes nor no may be a bare correction —
-        // "Mukesh Singh Rajpurohit ko" — which is how people actually correct
-        // each other under time pressure. Accept it ONLY when the phrase
-        // resolves to a real contact: random speech near the phone almost
-        // never matches the address book, so this stays safe. Anything that
-        // doesn't resolve proceeds with the original, never a wrong dial.
-        if (heard1.trim().isNotEmpty && !svc.containsYes(heard1)) {
-          final bare = _sanitizeContact(_stripTrailingConnectors(heard1));
-          if (bare.isNotEmpty && bare.toLowerCase() != contact.toLowerCase()) {
-            final resolved = await ContactsService.instance.resolveNumber(bare);
-            if (resolved != null && resolved.isNotEmpty) {
-              print('🎯 Bare correction accepted: "$bare"');
-              // A bare correction is a weaker signal than an explicit "nahi",
-              // so it gets the same objection window rather than less. This is
-              // the second and final announcement — never a third.
-              final heard2 =
-                  await svc.objectionWindow('$bare ko call kar raha hoon.');
-              if (svc.containsNo(heard2)) {
-                await _say('Theek hai, call cancel kar diya.');
-                return;
-              }
-              final okr = await _call.dial(bare);
-              if (!okr) await _speakFail('Phone app nahi khul paya.');
-              return;
-            }
-          }
-          print('🎯 Objection window unclassifiable: "$heard1" → proceeding');
-        }
-        final ok = await _call.dial(contact);
-        if (!ok) await _speakFail('Phone app nahi khul paya.');
-        return;
-      }
-
-      // Objection. "nahi <name> ko" is a redirect; a bare no cancels.
-     // Objection. "nahi <name> ko" is a redirect; a bare no cancels.
-     // Objection. "nahi <name> ko" is a redirect; a bare no cancels.
-      var newContact = _sanitizeContact(
-          _stripTrailingConnectors(svc.redirectTarget(heard1)));
-
-      // Bare correction without a no-word — "Mukesh Singh Rajpurohit ko" —
-      // is how people actually correct each other under time pressure.
-      // Accept it ONLY when the whole phrase resolves to a real contact:
-      // random speech near the phone almost never matches the address book,
-      // so this stays safe while the natural form works. Anything that
-      // doesn't resolve falls through to cancel, never to a wrong dial.
-      if (newContact.isEmpty) {
-        final bare = _sanitizeContact(_stripTrailingConnectors(heard1));
-        if (bare.isNotEmpty && bare.toLowerCase() != contact.toLowerCase()) {
-          final resolved = await ContactsService.instance.resolveNumber(bare);
-          if (resolved != null && resolved.isNotEmpty) {
-            print('🎯 Bare correction accepted: "$bare"');
-            newContact = bare;
-          }
-        }
-      }
-
-      
-
-      // Second (and last) announcement for the redirected name.
-      onStatus?.call('$newContact ko call kar raha hoon.');
-      final heard2 =
-          await svc.objectionWindow('$newContact ko call kar raha hoon.');
-      if (svc.containsNo(heard2)) {
-        await _say('Theek hai, call cancel kar diya.');
-        return;
-      }
-      if (heard2.trim().isNotEmpty && !svc.containsYes(heard2)) {
-        _log.i(
-            '🎯 Objection window heard unclassifiable: "$heard2" → proceeding');
-      }
-      final ok = await _call.dial(newContact);
-      if (!ok) await _speakFail('Phone app nahi khul paya.');
+      await calls.run(contact);
       return;
     }
     if (intent.actionCode == 'app_launch') {

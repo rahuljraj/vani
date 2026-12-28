@@ -6,6 +6,31 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:logger/logger.dart';
 
+/// What the mic reported while VANI waits for an answer about a call.
+sealed class MicEvent {
+  const MicEvent();
+}
+
+/// Words so far. They can still change unless [isFinal].
+class MicText extends MicEvent {
+  const MicText(this.text, {required this.isFinal});
+  final String text;
+  final bool isFinal;
+}
+
+/// How loud it is right now, in dB. A muted mic never changes.
+class MicLevel extends MicEvent {
+  const MicLevel(this.level);
+  final double level;
+}
+
+/// Speech recognition stopped with an Android error, such as
+/// error_speech_timeout (nobody spoke) or error_network.
+class MicError extends MicEvent {
+  const MicError(this.code);
+  final String code;
+}
+
 class AudioService {
   static AudioService? _instance;
   static AudioService get instance =>
@@ -25,6 +50,7 @@ class AudioService {
   String _lastWords        = '';
   bool   _gotFinalResult   = false;
   void Function()? _autoStopCallback;
+  void Function(MicEvent)? _onMicEvent;
 
   bool   get isRecording => _isRecording;
   String get lastWords   => _lastWords;
@@ -47,27 +73,11 @@ class AudioService {
     // Clear callback BEFORE init — prevents stale callback firing
     // during init's own 'done' status events from prior session
     _autoStopCallback = null;
+    _onMicEvent = null;
     _lastWords = '';
     _gotFinalResult = false;
 
-    // Force re-initialization every time — speech_to_text on OnePlus
-    // gets into a stuck state after first session if reused
-    _sttReady = await _stt.initialize(
-      onError: (error) => _log.e('STT error: ${error.errorMsg} permanent=${error.permanent}'),
-      onStatus: (status) {
-        _log.d('STT status: $status');
-        if ((status == 'done' || status == 'notListening')
-            && _autoStopCallback != null) {
-          _autoStopCallback?.call();
-          _autoStopCallback = null;
-        }
-      },
-    );
-
-    if (!_sttReady) {
-      _log.w('Speech recognition not available');
-      return false;
-    }
+    if (!await _initialize()) return false;
 
     // NOW set the callback — after init is complete, so stray status
     // events during init don't trigger the new callback
@@ -94,6 +104,75 @@ class AudioService {
 
     _log.d('STT listening started (en_IN, pauseFor=4s)');
     return true;
+  }
+
+  /// The plugin keeps the callbacks from the first successful call and ignores
+  /// later ones, so these must work for every kind of listening.
+  Future<bool> _initialize() async {
+    _sttReady = await _stt.initialize(
+      onError: (error) {
+        _log.e('STT error: ${error.errorMsg} permanent=${error.permanent}');
+        _onMicEvent?.call(MicError(error.errorMsg));
+      },
+      onStatus: (status) {
+        _log.d('STT status: $status');
+        if ((status == 'done' || status == 'notListening')
+            && _autoStopCallback != null) {
+          _autoStopCallback?.call();
+          _autoStopCallback = null;
+        }
+      },
+    );
+    if (!_sttReady) _log.w('Speech recognition not available');
+    return _sttReady;
+  }
+
+  /// Listens for an answer about a call and passes on everything the mic
+  /// reports, errors included. Returns false if listening didn't start.
+  ///
+  /// Each session ends with a final [MicText] or a [MicError]. The plugin also
+  /// reports "done", but that comes before the error, so "done" alone never
+  /// means the user was silent. It is not passed on.
+  Future<bool> listenForReply({
+    required Duration listenFor,
+    required void Function(MicEvent event) onEvent,
+  }) async {
+    try {
+      if (_stt.isListening) await _stt.cancel();
+      _autoStopCallback = null;
+      _onMicEvent = null;
+      if (!await _initialize()) return false;
+
+      _onMicEvent = onEvent;
+      await _stt.listen(
+        onResult: (result) => onEvent(
+            MicText(result.recognizedWords, isFinal: result.finalResult)),
+        onSoundLevelChange: (level) => onEvent(MicLevel(level)),
+        localeId: 'en_IN',
+        // The plugin must end the session itself. After stop() it hides errors.
+        listenFor: listenFor,
+        listenOptions: SpeechListenOptions(
+          cancelOnError: true,
+          partialResults: true,
+          listenMode: ListenMode.dictation,
+        ),
+      );
+      // listen() doesn't say when Android refused to start.
+      return _stt.isListening;
+    } catch (e) {
+      _log.e('Reply listening failed: $e');
+      return false;
+    }
+  }
+
+  /// Ends [listenForReply] and ignores whatever it still reports.
+  Future<void> stopListeningForReply() async {
+    _onMicEvent = null;
+    try {
+      await _stt.cancel();
+    } catch (e) {
+      _log.e('Reply cancel failed: $e');
+    }
   }
 
   /// Stop STT and return the final transcript.

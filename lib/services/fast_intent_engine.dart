@@ -1,5 +1,6 @@
 // lib/services/fast_intent_engine.dart
 
+import '../core/debug_log.dart';
 import '../models/vani_intent.dart';
 import 'intent_disambiguator.dart';
 import 'app_registry.dart';
@@ -12,7 +13,7 @@ class FastIntentEngine {
   if (t.isEmpty) return null;
 
   // Logging for diagnostic — see what STT actually gives us
-  print('🎤 Heard: "$t"');
+  debugLog('🎤 Heard: "$t"');
 
   // Step 1: Normalize common STT phonetic splits and misrecognitions
   t = t
@@ -51,7 +52,7 @@ class FastIntentEngine {
     .replaceAll(RegExp(r'\bpr\b'), 'pe')
     .replaceAll(RegExp(r'\bpaar\b'), 'pe');
 
-  print('🔍 FastIntent normalized: "$t"');
+  debugLog('🔍 FastIntent normalized: "$t"');
 
   // Step 2: Disambiguate ambiguous brand mentions (Blinkit vs LinkedIn, etc.)
   // `said` stays exactly what the user said. The app name added to `t` below is
@@ -60,7 +61,7 @@ class FastIntentEngine {
   final said = t;
   final resolved = IntentDisambiguator.resolve(t);
   if (resolved != null) {
-    print('🎯 Disambiguator resolved to: $resolved');
+    debugLog('🎯 Disambiguator resolved to: $resolved');
     if (!t.contains(resolved)) {
       t = '$resolved $t';
     }
@@ -83,7 +84,7 @@ class FastIntentEngine {
       ?? _greeting(t);
 
   if (result != null) {
-    print('🔍 FastIntent matched: ${result.actionCode}');
+    debugLog('🔍 FastIntent matched: ${result.actionCode}');
     return result;
   }
 
@@ -92,11 +93,11 @@ class FastIntentEngine {
   if (IntentDisambiguator.isGroceryCommand(t)) {
     final grocers = IntentDisambiguator.installedGroceryApps();
     if (grocers.length >= 2) {
-      print('🎯 Grocery choice: ${grocers.map((e) => e.value).join(", ")}');
+      debugLog('🎯 Grocery choice: ${grocers.map((e) => e.value).join(", ")}');
       return _groceryDisambiguate(t, grocers);
     }
     if (grocers.length == 1) {
-      print('🛒 Single grocery app installed → ${grocers.first.value}');
+      debugLog('🛒 Single grocery app installed → ${grocers.first.value}');
       return _grocerySearch(t, grocers.first.key, grocers.first.value);
     }
     // none installed → fall through to normal matching (likely Blinkit by name)
@@ -107,7 +108,7 @@ class FastIntentEngine {
   if (IntentDisambiguator.isFoodCommand(t)) {
     final food = _foodDirect(t);
     if (food != null) {
-      print('🍔 Food → Swiggy direct: "${food.parameters['item']}"');
+      debugLog('🍔 Food → Swiggy direct: "${food.parameters['item']}"');
       return food;
     }
   }
@@ -115,11 +116,11 @@ class FastIntentEngine {
   // (e.g. "biryani mangwa do" → Swiggy vs Zomato) and ASK rather than guess.
   final candidates = IntentDisambiguator.disambiguationCandidates(t);
   if (candidates.length >= 2) {
-    print('🎯 Disambiguation needed: ${candidates.join(", ")}');
+    debugLog('🎯 Disambiguation needed: ${candidates.join(", ")}');
     return _disambiguate(t, candidates);
   }
 
-   print('🔍 No FastIntent match for: "$t" — logging miss');
+   debugLog('🔍 No FastIntent match for: "$t" — logging miss');
   return null;
 }
 
@@ -254,17 +255,17 @@ class FastIntentEngine {
 
   if (appName.isEmpty) return null;
 
-  print('🚀 _openApp extracted name: "$appName"');
+  debugLog('🚀 _openApp extracted name: "$appName"');
 
   final app = AppRegistry.instance.findByName(appName);
 
   if (app == null) {
-    print('🚀 _openApp NO MATCH for "$appName"');
-    print('🚀 Sample apps: ${AppRegistry.instance.apps.take(20).map((a) => a.displayName).join(", ")}');
+    debugLog('🚀 _openApp NO MATCH for "$appName"');
+    debugLog('🚀 Sample apps: ${AppRegistry.instance.apps.take(20).map((a) => a.displayName).join(", ")}');
     return null;
   }
 
-  print('🚀 _openApp MATCHED: ${app.displayName} (${app.packageName})');
+  debugLog('🚀 _openApp MATCHED: ${app.displayName} (${app.packageName})');
 
   return _intent(
     type:   IntentType.chat,
@@ -488,7 +489,7 @@ static VaniIntent? _searchInApp(String t) {
   // Try to resolve the spoken app name against the installed-apps registry
   final app = AppRegistry.instance.findByName(appPhrase);
   if (app == null) {
-    print('🔎 _searchInApp: no installed app matches "$appPhrase"');
+    debugLog('🔎 _searchInApp: no installed app matches "$appPhrase"');
     return null;
   }
 
@@ -496,7 +497,7 @@ static VaniIntent? _searchInApp(String t) {
   final uri = AppDeepLinks.searchUri(app.packageName, query);
 
   if (uri != null) {
-    print('🔎 _searchInApp MATCHED with deep link: ${app.displayName} ← "$query"');
+    debugLog('🔎 _searchInApp MATCHED with deep link: ${app.displayName} ← "$query"');
     return _intent(
       type:   IntentType.searchProduct,
       app:    AppTarget.none,
@@ -512,7 +513,7 @@ static VaniIntent? _searchInApp(String t) {
   }
 
   // No deep-link known — fall back to just opening the app
-  print('🔎 _searchInApp: no deep link for ${app.displayName}, falling back to launch');
+  debugLog('🔎 _searchInApp: no deep link for ${app.displayName}, falling back to launch');
   return _intent(
     type:   IntentType.chat,
     app:    AppTarget.none,

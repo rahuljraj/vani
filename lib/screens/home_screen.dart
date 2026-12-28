@@ -11,6 +11,8 @@ import '../services/actions/action_router.dart';
 import '../models/vani_intent.dart';
 import '../services/app_deep_links.dart';
 import '../services/app_registry.dart';
+import '../services/call_flow.dart';
+import '../services/contacts_service.dart';
 
 enum VaniState { idle, listening, thinking, speaking, error }
 
@@ -33,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen>
   bool      _modelReady       = false;
   bool      _autoListened     = false;   // QS tile launch started the mic
   bool      _micBusy          = false;   // the mic is starting or stopping
-  bool      _placingCall      = false;
+  int       _command          = 0;       // goes up when a command is replaced
   bool      _modelError       = false;
   String    _modelErrorReason = '';
   bool      _isDownloading    = false;
@@ -58,7 +60,13 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Warm tile-tap: app resumes with the native flag already set.
-    if (state == AppLifecycleState.resumed) _checkAutoListen();
+    if (state == AppLifecycleState.resumed) {
+      ContactsService.instance.refresh();
+      _checkAutoListen();
+    } else {
+      if (_state == VaniState.thinking) _dropCommand();
+      _router.calls.leftApp(state);
+    }
   }
 
   /// Opened via the Quick Settings tile → jump straight to listening.
@@ -66,7 +74,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _checkAutoListen() async {
     final pending = await PermissionService.instance.consumeAutoListen();
     if (!pending || !mounted) return;
-    if (_state == VaniState.listening || _state == VaniState.thinking) return;
+    if (_state == VaniState.listening) return;
     _autoListened = true;                // suppress the model-ready greeting
     _startListening();                   // mic on now — no wait for Gemma
   }
@@ -187,12 +195,23 @@ class _HomeScreenState extends State<HomeScreen>
     await _initModel();
   }
 
+  /// The command being worked out must not act any more.
+  void _dropCommand() {
+    _command++;
+    if (mounted && _state != VaniState.listening) {
+      setState(() => _state = VaniState.idle);
+    }
+  }
+
+  /// Something new starts: nothing from before may still place a call.
+  Future<void> _stopCurrent() async {
+    _dropCommand();
+    await _router.calls.cancel(CallStop.newCommand);
+  }
+
   // ── Recording ───────────────────────────────────
   /// One tap starts listening. A second tap, or silence, ends it.
   void _onMicTap() {
-    // While VANI is about to call someone it listens for "nahi" itself.
-    // Taking the mic away then would count as silence and place the call.
-    if (_placingCall) return;
     if (_state == VaniState.listening) {
       _stopAndProcess();
     } else {
@@ -211,11 +230,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _listen() async {
-  if (_state == VaniState.thinking) return;
     // Intentionally NOT gated on _modelReady: STT (online) + FastIntentEngine
   // handle ~90% of commands with no model. An unmatched command returns a
   // spoken "ye main abhi nahi kar sakti" from IntentService.process() and is
   // written to MissLog — no crash, no hang, no dead end for the user.
+  await _stopCurrent();
   await TtsService.instance.stop();
 
   final ok = await AudioService.instance.startSttListening(
@@ -261,6 +280,10 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> processText(String text) async {
     if (text.trim().isEmpty) return;
     _textCtrl.clear();
+    final command = ++_command;
+    bool isCurrent() => mounted && command == _command;
+    await _router.calls.cancel(CallStop.newCommand);
+    if (!isCurrent()) return;
 
     setState(() {
       _state         = VaniState.thinking;
@@ -273,9 +296,10 @@ class _HomeScreenState extends State<HomeScreen>
     // before any intent that resolves an app name.
     await AppRegistry.instance.ensureLoaded();
 
+    if (!isCurrent()) return;
     final intent = await IntentService.instance.process(text);
 
-    if (!mounted) return;
+    if (!isCurrent()) return;
 
     // VANI needs the user to pick an app → show buttons, don't act yet.
     if (intent.actionCode == 'disambiguate') {
@@ -290,22 +314,18 @@ class _HomeScreenState extends State<HomeScreen>
 
     setState(() {
       _state    = VaniState.speaking;
-      _response = intent.speakText;
+      // For a call, wait for the saved name. The heard one may be wrong.
+      _response = intent.actionCode == 'phone_dial' ? '' : intent.speakText;
     });
      
      _router.onStatus = (text) {
       if (mounted) setState(() => _response = text);
     };
 
-    _placingCall = intent.actionCode == 'phone_dial';
-    try {
-      await _router.execute(intent);
-    } finally {
-      _placingCall = false;
-    }
+    await _router.execute(intent);
 
     // The user may have started a new command meanwhile. Leave that alone.
-    if (mounted && _state == VaniState.speaking) {
+    if (isCurrent() && _state == VaniState.speaking) {
       setState(() => _state = VaniState.idle);
     }
   }
@@ -411,6 +431,7 @@ class _HomeScreenState extends State<HomeScreen>
  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _router.calls.leftApp(AppLifecycleState.detached);
     _pulseCtrl.dispose();
     _glowCtrl.dispose();
     _textCtrl.dispose();
@@ -430,9 +451,16 @@ class _HomeScreenState extends State<HomeScreen>
             _buildResponse(),
              _buildChoices(),
             const Spacer(),
-            _buildMicButton(),
-            const SizedBox(height: 12),
-            _buildStatusText(),
+            ValueListenableBuilder<PendingCall?>(
+              valueListenable: _router.calls.pending,
+              builder: (_, call, __) => call != null
+                  ? _buildPendingCall(call)
+                  : Column(children: [
+                      _buildMicButton(),
+                      const SizedBox(height: 12),
+                      _buildStatusText(),
+                    ]),
+            ),
             if (_modelError) ...[
               const SizedBox(height: 8),
               if (_modelErrorReason.isNotEmpty)
@@ -527,7 +555,10 @@ class _HomeScreenState extends State<HomeScreen>
 
           // Apps button
           GestureDetector(
-            onTap: () => Navigator.pushNamed(context, '/apps'),
+            onTap: () {
+              _stopCurrent();   // Cancel must never be hidden behind a page
+              Navigator.pushNamed(context, '/apps');
+            },
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
@@ -586,6 +617,69 @@ class _HomeScreenState extends State<HomeScreen>
             height:     1.4,
           ),
         ),
+      ),
+    );
+  }
+
+  // ── Waiting call ────────────────────────────────
+  // Takes the mic's place, so a tap there cancels the call.
+  Widget _buildPendingCall(PendingCall call) {
+    final seconds = call.secondsLeft;
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    const big = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        children: [
+          Text(
+            call.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color:      VaniColors.primary,
+              fontSize:   26,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (!call.needsYes)
+            Text(
+              seconds == null ? '' : '$seconds',
+              style: const TextStyle(
+                color: VaniColors.textSecondary, fontSize: 32),
+            ),
+          const SizedBox(height: 8),
+          if (call.needsYes) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 64,
+              child: ElevatedButton(
+                onPressed: _router.calls.confirm,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: VaniColors.speaking,
+                  foregroundColor: VaniColors.background,
+                  shape: shape,
+                ),
+                child: const Text('Haan, call karo', style: big),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          SizedBox(
+            width: double.infinity,
+            height: 72,
+            child: ElevatedButton(
+              onPressed: () => _router.calls.cancel(CallStop.cancelButton),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: VaniColors.listening,
+                foregroundColor: Colors.white,
+                shape: shape,
+              ),
+              child: const Text('Cancel', style: big),
+            ),
+          ),
+        ],
       ),
     );
   }

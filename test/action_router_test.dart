@@ -7,6 +7,7 @@ import 'package:vani/services/actions/maps_action.dart';
 import 'package:vani/services/actions/whatsapp_action.dart';
 import 'package:vani/services/audio_service.dart';
 import 'package:vani/services/fast_intent_engine.dart';
+import 'package:vani/services/reply_window.dart';
 import 'package:vani/services/tts_service.dart';
 
 import 'support/fakes.dart';
@@ -23,10 +24,15 @@ const _contacts = {
   'Mukesh': '9000000002',
   'Mahi': '9000000003',
   'Doctor': '9000000004',
+  'Mathur': '9000000005',
+  'Amit Bhai': '9000000006',
+  'Papa Ji': '9000000007',
 };
 
-const _knownProblem = 'Known problem in today\'s app. The call confirmation '
-    'rewrite must fix it.';
+const _mummy = '9000000001';
+const _mukesh = '9000000002';
+const _cancelled = 'Theek hai, call cancel kar diya.';
+const _unclear = 'Samajh nahi aaya, isliye call nahi kiya.';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +48,9 @@ void main() {
   late WhatsAppAction usedWhatsapp;
 
   setUp(() async {
+    final tick = ReplyWindow.tick;
+    ReplyWindow.tick = const Duration(milliseconds: 1);
+    addTearDown(() => ReplyWindow.tick = tick);
     phone = FakePhone(apps: _apps, contacts: _contacts);
     await phone.install();
     usedCall = call = FakeCall();
@@ -63,51 +72,77 @@ void main() {
         reason: 'the app hit an error');
   }
 
-  group('calls today', () {
+  group('calls', () {
     test('silence places the call', () async {
       await say('mummy ko call karo', replies: ['']);
-      expect(call.dialled, ['mummy']);
-      expect(tts.spoken, ['mummy ko call kar raha hoon.']);
+      expect(call.dialled, [_mummy]);
+      expect(tts.spoken, ['Mummy ko call kar rahi hoon.']);
     });
 
-    test('"haan" places the call', () async {
-      await say('mummy ko call karo', replies: ['haan']);
-      expect(call.dialled, ['mummy']);
-    });
+    for (final yes in ['haan', 'haan ji', 'theek hai', 'haan call karo']) {
+      test('"$yes" places the call', () async {
+        await say('mummy ko call karo', replies: [yes]);
+        expect(call.dialled, [_mummy]);
+      });
+    }
 
-    test('"nahi mukesh ko" calls Mukesh instead', () async {
-      await say('mummy ko call karo', replies: ['nahi mukesh ko', '']);
-      expect(call.dialled, ['mukesh']);
-    });
+    for (final no in [
+      'nahi', 'nahi rehne do', 'mat karo', 'mat', 'cancel', 'haan nahi',
+      'nahi nahi mat karna', 'nahi ji', 'nahi bhai', 'nahi mukesh', 'ruko', 'नहीं', 'रहने दो',
+    ]) {
+      test('"$no" cancels, and nobody is called', () async {
+        await say('mummy ko call karo', replies: [no]);
+        expect(call.dialled, isEmpty);
+        expect(tts.spoken, ['Mummy ko call kar rahi hoon.', _cancelled]);
+      });
+    }
 
-    test('a second "nahi" cancels', () async {
-      await say('mummy ko call karo', replies: ['nahi mukesh ko', 'nahi']);
+    for (final other in ['tv dekho', 'mahi', 'haan mukesh', 'ko']) {
+      test('unclear: "$other" cancels', () async {
+        await say('mummy ko call karo', replies: [other]);
+        expect(call.dialled, isEmpty);
+        expect(tts.spoken.last, _unclear);
+      });
+    }
+
+    for (final other in [
+      'nahi mukesh ko', 'mukesh ko', 'mukesh ko call karo',
+      'nahi doctor nahi mukesh ko', 'nahi mukesh ko call karo',
+    ]) {
+      test('"$other" announces Mukesh and calls Mukesh', () async {
+        await say('mummy ko call karo', replies: [other, '']);
+        expect(call.dialled, [_mukesh]);
+        expect(tts.spoken, [
+          'Mummy ko call kar rahi hoon.',
+          'Mukesh ko call kar rahi hoon.',
+        ]);
+      });
+    }
+
+    for (final second in ['nahi', 'cancel', 'nahi doctor ko']) {
+      test('after changing the name once, "$second" cancels', () async {
+        await say('mummy ko call karo', replies: ['nahi mukesh ko', second]);
+        expect(call.dialled, isEmpty);
+        expect(tts.spoken.last, _cancelled);
+      });
+    }
+
+    test('a new name that only sounds like a contact cancels', () async {
+      await say('mummy ko call karo', replies: ['nahi mukeshh ko']);
       expect(call.dialled, isEmpty);
-      expect(tts.spoken.last, 'Theek hai, call cancel kar diya.');
+      expect(tts.spoken.last, contains('Call cancel kar diya.'));
     });
 
-    test('"mukesh ko" calls Mukesh instead', () async {
-      await say('mummy ko call karo', replies: ['mukesh ko', '']);
-      expect(call.dialled, ['mukesh']);
-    });
-
-    test('"mukesh ko", then "nahi", cancels', () async {
-      await say('mummy ko call karo', replies: ['mukesh ko', 'nahi']);
+    test('a mic that fails to start does not place the call', () async {
+      audio.available = false;
+      await say('mummy ko call karo');
       expect(call.dialled, isEmpty);
+      expect(tts.spoken.last, 'Mic theek se nahi chala, isliye call nahi kiya.');
     });
 
-    test('other talk does not change who is called', () async {
-      await say('mummy ko call karo', replies: ['tv dekho', '']);
-      expect(call.dialled, ['mummy']);
-    });
-
-    test('two "nahi": the last name wins', () async {
-      await say('mummy ko call karo', replies: ['nahi doctor nahi mukesh ko', '']);
-      expect(call.dialled, ['mukesh']);
-    });
-
-    test('"cancel" cancels the second announcement', () async {
-      await say('mummy ko call karo', replies: ['nahi mukesh ko', 'cancel']);
+    test('no call when VANI could not say the name', () async {
+      tts.works = false;
+      await say('mummy ko call karo');
       expect(call.dialled, isEmpty);
     });
 
@@ -123,42 +158,47 @@ void main() {
     });
   });
 
-  // What the app should do. These fail today, so they are skipped.
-  group('calls that must not go through', () {
-    for (final no in ['nahi', 'nahi rehne do', 'mat karo']) {
-      test('"$no" cancels, and nobody is called', () async {
-        await say('mummy ko call karo', replies: [no, '']);
-        expect(call.dialled, isEmpty);
-        expect(tts.spoken.last, 'Theek hai, call cancel kar diya.');
-      });
-    }
-
-    test('a mic that fails to start does not place the call', () async {
-      audio.available = false;
-      await say('mummy ko call karo');
-      expect(call.dialled, isEmpty);
-    });
-
-    test('"mukesh ko call karo" does not call Mummy', () async {
-      await say('mummy ko call karo', replies: ['mukesh ko call karo', '']);
-      expect(call.dialled, isNot(contains('mummy')));
-    });
-  }, skip: _knownProblem);
-
   // The real actions, on a pretend phone.
   group('who is really reached', () {
     Future<void> really(String command, Map<String, String> contacts,
-        {Map<String, String> apps = const {'com.whatsapp': 'WhatsApp'}}) async {
+        {Map<String, String> apps = const {'com.whatsapp': 'WhatsApp'},
+        List<String> replies = const []}) async {
       phone = FakePhone(apps: apps, contacts: contacts);
       await phone.install();
       usedCall = CallAction();
       usedMaps = MapsAction();
       usedWhatsapp = WhatsAppAction();
-      await say(command, replies: ['']);
+      await say(command, replies: replies);
     }
 
     test('calls the saved number', () async {
-      await really('raju ko call karo', {'Raju Sharma': '9000000001'});
+      await really('raju ko call karo', {'Raju Sharma': '9000000001'},
+          replies: ['']);
+      expect(phone.actions, ['call:9000000001']);
+      expect(tts.spoken, ['Raju Sharma ko call kar rahi hoon.']);
+    });
+
+    for (final (why, said, name, contacts) in [
+      ('only Rohan is saved, not Mohan', 'mohan', 'Rohan',
+          {'Rohan': '9000000001'}),
+      ('the word is only part of a name', 'ram', 'Ramesh',
+          {'Ramesh': '9000000001'}),
+      ('one name has two numbers', 'raju', 'Raju',
+          {'Raju': '9000000001', 'raju': '9000000002'}),
+    ]) {
+      test('asks first when $why', () async {
+        await really('$said ko call karo', contacts, replies: ['']);
+        expect(tts.spoken.first, '$name ko call karun?');
+        expect(phone.actions, isEmpty, reason: 'silence is not a yes here');
+
+        await really('$said ko call karo', contacts, replies: ['haan']);
+        expect(phone.actions, ['call:9000000001']);
+      });
+    }
+
+    test('the same number saved twice needs no question', () async {
+      await really('raju ko call karo',
+          {'Raju': '9000000001', 'raju': '+91 90000 00001'}, replies: ['']);
       expect(phone.actions, ['call:9000000001']);
     });
 

@@ -1,0 +1,265 @@
+// lib/services/call_flow.dart
+//
+// From "Mummy ko call karo" to a call, or to a clear reason why not.
+//
+// The contact is settled first, VANI says the saved name, and only that number
+// can be dialled. A clear match gets a countdown, and silence places the call.
+// Anything less certain needs a clear "haan". Cancel always wins.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'actions/call_action.dart';
+import 'contacts_service.dart';
+import 'reply_window.dart';
+import 'reply_words.dart';
+import 'tts_service.dart';
+
+/// Why a waiting call was stopped from outside.
+enum CallStop { cancelButton, leftApp, newCommand }
+
+/// What the screen shows while a call is waiting.
+@immutable
+class PendingCall {
+  const PendingCall(this.name, {required this.needsYes, this.secondsLeft});
+  final String name;
+
+  /// The user must say or tap "haan".
+  final bool needsYes;
+
+  /// Null until VANI has finished speaking, and while [needsYes].
+  final int? secondsLeft;
+}
+
+class _Target {
+  const _Target(this.name, this.number,
+      {required this.isSure, required this.question});
+  final String name;
+  final String number;
+  final bool isSure;
+  final String question;
+}
+
+class CallFlow {
+  CallFlow(this._call, {required this.say, required this.show});
+
+  static const _countdownSeconds = 5;
+  static const _questionSeconds = 8;
+
+  final CallAction _call;
+
+  /// Speaks a line and shows it. False if it couldn't be spoken.
+  final Future<bool> Function(String line) say;
+
+  /// Shows a line without speaking it.
+  final void Function(String line) show;
+
+  final pending = ValueNotifier<PendingCall?>(null);
+
+  /// The contacts permission question covers the app. That isn't leaving it.
+  bool _findingContact = false;
+
+  Completer<CallStop>? _stop;
+  Completer<void>? _yes;
+  Completer<void>? _done;
+  ReplyWindow? _window;
+
+  /// Stops a waiting call. Completes when nothing is left running.
+  Future<void> cancel(CallStop why) async {
+    final stop = _stop;
+    if (stop == null) return;
+    if (!stop.isCompleted) stop.complete(why);
+    _window?.close();
+    pending.value = null;
+    unawaited(TtsService.instance.stop());
+    await _done?.future;
+  }
+
+  /// The user went to another app or locked the phone.
+  void leftApp(AppLifecycleState state) {
+    if (_findingContact && state == AppLifecycleState.inactive) return;
+    unawaited(cancel(CallStop.leftApp));
+  }
+
+  /// The user tapped "Haan".
+  void confirm() {
+    final yes = _yes;
+    if (yes == null || yes.isCompleted) return;
+    yes.complete();
+    _window?.close();
+  }
+
+  Future<void> run(String spoken) async {
+    // Nothing may run between the last check and taking over.
+    while (_stop != null) {
+      await cancel(CallStop.newCommand);
+    }
+    final stop = _stop = Completer<CallStop>();
+    final done = _done = Completer<void>();
+    try {
+      await _run(spoken, stop);
+    } finally {
+      pending.value = null;
+      _stop = null;
+      _yes = null;
+      _window = null;
+      done.complete();
+    }
+  }
+
+  Future<void> _run(String spoken, Completer<CallStop> stop) async {
+    _findingContact = true;
+    final _Target? target;
+    try {
+      target = await _findTarget(spoken);
+    } finally {
+      _findingContact = false;
+    }
+    if (stop.isCompleted) return _sayStopped(await stop.future);
+    if (target == null) {
+      await say('$spoken naam contacts mein nahi mila.');
+      return;
+    }
+
+    final other = await _ask(target, stop, mayChange: true);
+    if (other == null) return;
+
+    // "Nahi, Mukesh ko". One change only, and only to a name we are sure of.
+    final match = await ContactsService.instance.find(other);
+    if (stop.isCompleted) return _sayStopped(await stop.future);
+    if (match == null || !match.isSure) {
+      await say('$other naam contacts mein nahi mila. Call cancel kar diya.');
+      return;
+    }
+    if (ContactsService.sameNumber(match.contact.number, target.number)) {
+      await say('Samajh nahi aaya, isliye call nahi kiya.');
+      return;
+    }
+    await _ask(_fromMatch(other, match), stop, mayChange: false);
+  }
+
+  Future<_Target?> _findTarget(String spoken) async {
+    if (RegExp(r'^[\d+\-\s()]+$').hasMatch(spoken)) {
+      // Digits are easy to mishear, and there is no saved name to check.
+      final digits = spoken.replaceAll(RegExp(r'[^\d+]'), '');
+      return _Target(spoken, digits,
+          isSure: false,
+          question: '${digits.split('').join(' ')} par call karun?');
+    }
+    final match = await ContactsService.instance.find(spoken);
+    return match == null ? null : _fromMatch(spoken, match);
+  }
+
+  _Target _fromMatch(String spoken, ContactMatch match) => _Target(
+        match.contact.name,
+        match.contact.number,
+        isSure: match.isSure,
+        question: '${match.contact.name} ko call karun?',
+      );
+
+  /// Announces [target] and acts on the answer. Returns another name if the
+  /// user gave one and [mayChange] allows it, otherwise null.
+  Future<String?> _ask(_Target target, Completer<CallStop> stop,
+      {required bool mayChange}) async {
+    final yes = _yes = Completer<void>();
+    var isOff = false;
+    void update([int? seconds]) {
+      if (stop.isCompleted || isOff) return;
+      pending.value = PendingCall(target.name,
+          needsYes: !target.isSure, secondsLeft: target.isSure ? seconds : null);
+    }
+
+    update();
+    var wasSaid = true;
+    await Future.any([
+      () async {
+        wasSaid = await say(target.isSure
+            ? '${target.name} ko call kar rahi hoon.'
+            : target.question);
+        // So the mic doesn't catch the end of VANI's own voice.
+        await Future<void>.delayed(ReplyWindow.tick);
+      }(),
+      stop.future,
+      yes.future,
+    ]);
+
+    var result = const WindowResult(Heard.closed);
+    if (!stop.isCompleted && !yes.isCompleted && !wasSaid) {
+      await _sayNoCall('Awaaz nahi chali, isliye call nahi kiya.');
+      return null;
+    }
+    if (!stop.isCompleted && !yes.isCompleted) {
+      final window = _window = ReplyWindow(
+        seconds: target.isSure ? _countdownSeconds : _questionSeconds,
+        onSecondsLeft: update,
+        // The call is off. Take the countdown away while the user finishes.
+        onNo: () {
+          isOff = true;
+          pending.value = null;
+        },
+      );
+      result = await window.open();
+      _window = null;
+    } else {
+      unawaited(TtsService.instance.stop());
+    }
+
+    if (stop.isCompleted) {
+      await _sayStopped(await stop.future);
+      return null;
+    }
+    if (yes.isCompleted) {
+      await _place(target, stop);
+      return null;
+    }
+
+    switch (result.heard) {
+      case Heard.silence when target.isSure:
+        await _place(target, stop);
+      case Heard.silence:
+        await _sayNoCall('Jawab nahi mila, isliye call nahi kiya.');
+      case Heard.failed || Heard.closed:
+        await _sayNoCall('Mic theek se nahi chala, isliye call nahi kiya.');
+      case Heard.speech:
+        final reply = ReplyWords.read(result.text);
+        switch (reply.kind) {
+          case ReplyKind.yes when result.isComplete && !result.saidNo:
+            await _place(target, stop);
+          case ReplyKind.no:
+            await _sayNoCall('Theek hai, call cancel kar diya.');
+          // If a no was heard and then vanished, the "name" may be that no.
+          case ReplyKind.otherName
+              when result.isComplete &&
+                  mayChange &&
+                  result.saidNo == ReplyWords.hasNo(result.text):
+            pending.value = null;
+            return reply.name;
+          default:
+            await _sayNoCall(result.saidNo
+                ? 'Theek hai, call cancel kar diya.'
+                : 'Samajh nahi aaya, isliye call nahi kiya.');
+        }
+    }
+    return null;
+  }
+
+  Future<void> _sayNoCall(String why) async {
+    pending.value = null;
+    await say(why);
+  }
+
+  Future<void> _sayStopped(CallStop why) async {
+    const line = 'Theek hai, call cancel kar diya.';
+    // If the user left or started something else, don't talk over it.
+    why == CallStop.cancelButton ? await say(line) : show(line);
+  }
+
+  Future<void> _place(_Target target, Completer<CallStop> stop) async {
+    final ok = await _call.dialNumber(target.number,
+        stillWanted: () => !stop.isCompleted);
+    if (stop.isCompleted && !ok) return _sayStopped(await stop.future);
+    pending.value = null;
+    if (!ok) await say('Phone app nahi khul paya.');
+  }
+}

@@ -8,6 +8,7 @@
 // Retrieval is manual and user-visible: the tester opens the log and
 // chooses to share it. Nothing is uploaded.
 
+import '../core/debug_log.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
@@ -43,7 +44,7 @@ class MissLog {
       }
 
       await prefs.setStringList(_key, raw);
-     print('🔎 miss logged: "$text" (${raw.length} total)');
+     debugLog('🔎 miss logged: "$text" (${raw.length} total)');
     } catch (e) {
       _log.e('MissLog.record failed: $e');
     }

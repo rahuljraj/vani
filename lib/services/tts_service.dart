@@ -52,22 +52,27 @@ class TtsService {
     }
   }
 
-  Future<void> speak(String text) async {
-    if (text.trim().isEmpty) return;
+  /// Completes when the line has been spoken. False if it wasn't.
+  Future<bool> speak(String text) async {
+    if (text.trim().isEmpty) return true;
     try {
       await stop();
-      await _tts.speak(text);
+      // If speech fails, the plugin never answers. Don't wait forever.
+      final result = await _tts
+          .speak(text)
+          .timeout(Duration(seconds: 5 + text.length ~/ 8));
+      return result != 0;
     } catch (e) {
       _log.e('TTS speak error: $e');
+      return false;
     }
   }
 
   Future<void> stop() async {
     try {
-      if (_isSpeaking) {
-        await _tts.stop();
-        _isSpeaking = false;
-      }
+      // Always: after a failed line, only this releases the plugin.
+      await _tts.stop();
+      _isSpeaking = false;
     } catch (e) {
       _log.e('TTS stop error: $e');
     }
