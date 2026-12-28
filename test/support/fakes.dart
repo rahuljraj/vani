@@ -188,6 +188,8 @@ class FakePhone {
       case 'launchUrlInPackage':
         actions.add('url:${args['package']}:${args['url']}');
         return apps.containsKey(args['package']);
+      case 'consumeAutoListen':
+        return false;
       case 'setTorch':
         actions.add('torch:${args['on']}');
         return true;
