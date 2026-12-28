@@ -55,7 +55,8 @@ class ReplyWindow {
   final bool silenceMeansYes;
 
   /// Hears a short "haan" better, but writes names in Hindi letters, which
-  /// don't match the contacts.
+  /// don't match the contacts. Falls back to Indian English if the phone can't
+  /// do Hindi, which is common without internet.
   final bool inHindi;
 
   final void Function(int seconds)? onSecondsLeft;
@@ -90,6 +91,7 @@ class ReplyWindow {
   /// When the last session ends. Later than [_length] if it started late.
   late int _end = _length;
   int _startedAt = 0;
+  late bool _useHindi = inHindi;
   final _result = Completer<WindowResult>();
   final _levels = <(int, double)>[];
   Timer? _timer;
@@ -137,7 +139,7 @@ class ReplyWindow {
     if (_end - _now < _shortestListen) _end = _now + _shortestListen;
     final started = await AudioService.instance.listenForReply(
       listenFor: tick * (_end - _now),
-      localeId: inHindi ? 'hi_IN' : 'en_IN',
+      localeId: _useHindi ? 'hi_IN' : 'en_IN',
       onEvent: (event) {
         if (session == _session && _sessionOpen) _onEvent(event);
       },
@@ -164,7 +166,10 @@ class ReplyWindow {
         }
         if (isFinal) _onSessionEnd(isComplete: text.trim().isNotEmpty);
       case MicError(:final code):
-        if (_text.isEmpty && code == _unclearError) {
+        if (_useHindi && code.startsWith('error_language')) {
+          _useHindi = false;
+          _onSessionEnd(isComplete: false);
+        } else if (_text.isEmpty && code == _unclearError) {
           if (silenceMeansYes || _now >= _length) {
             _finish(const WindowResult(Heard.unclear));
           } else {

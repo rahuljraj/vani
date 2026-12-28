@@ -7,6 +7,7 @@ import 'package:vani/services/reply_window.dart';
 
 class _Mic implements AudioService {
   final sessions = <void Function(MicEvent)>[];
+  final locales = <String>[];
   bool starts = true;
 
   void send(MicEvent event) => sessions.last(event);
@@ -18,6 +19,7 @@ class _Mic implements AudioService {
     required void Function(MicEvent event) onEvent,
   }) async {
     sessions.add(onEvent);
+    locales.add(localeId);
     return starts;
   }
 
@@ -36,7 +38,7 @@ void main() {
   var noHeard = 0;
 
   Future<void> open(WidgetTester tester,
-      {bool silenceMeansYes = true}) async {
+      {bool silenceMeansYes = true, bool inHindi = false}) async {
     AudioService.instanceForTest = mic = _Mic();
     addTearDown(() => AudioService.instanceForTest = null);
     seconds = [];
@@ -45,6 +47,7 @@ void main() {
     window = ReplyWindow(
         seconds: 5,
         silenceMeansYes: silenceMeansYes,
+        inHindi: inHindi,
         onSecondsLeft: seconds.add,
         onNo: () => noHeard++);
     window.open().then((r) => result = r);
@@ -194,6 +197,18 @@ void main() {
     await pass(tester, 6750);
     expect(result, isNull);
     await pass(tester, 500);
+    expect(result!.heard, Heard.failed);
+  });
+
+  testWidgets('without Hindi on the phone, it listens in Indian English',
+      (tester) async {
+    await open(tester, silenceMeansYes: false, inHindi: true);
+    mic.send(const MicError('error_language_unavailable'));
+    await pass(tester, 500);
+    expect(mic.locales, ['hi_IN', 'en_IN']);
+    // Only once: a second language error is a real failure.
+    mic.send(const MicError('error_language_unavailable'));
+    await tester.pump();
     expect(result!.heard, Heard.failed);
   });
 
