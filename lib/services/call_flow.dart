@@ -39,6 +39,11 @@ class _Target {
   final String number;
   final bool isSure;
   final String question;
+
+  /// The same person, but now only a clear yes will do.
+  _Target askAgain() => _Target(name, number,
+      isSure: false,
+      question: 'Theek se sunai nahi diya. $name ko call karun?');
 }
 
 class CallFlow {
@@ -46,6 +51,9 @@ class CallFlow {
 
   static const _countdownSeconds = 5;
   static const _questionSeconds = 8;
+
+  /// How long the buttons stay when the mic is of no use. In ticks.
+  static const _tapTicks = 24;
 
   final CallAction _call;
 
@@ -161,7 +169,7 @@ class CallFlow {
   /// Announces [target] and acts on the answer. Returns another name if the
   /// user gave one and [mayChange] allows it, otherwise null.
   Future<String?> _ask(_Target target, Completer<CallStop> stop,
-      {required bool mayChange}) async {
+      {required bool mayChange, bool isRepeat = false}) async {
     final yes = _yes = Completer<void>();
     var isOff = false;
     void update([int? seconds]) {
@@ -192,6 +200,8 @@ class CallFlow {
     if (!stop.isCompleted && !yes.isCompleted) {
       final window = _window = ReplyWindow(
         seconds: target.isSure ? _countdownSeconds : _questionSeconds,
+        silenceMeansYes: target.isSure,
+        inHindi: isRepeat,
         onSecondsLeft: update,
         // The call is off. Take the countdown away while the user finishes.
         onNo: () {
@@ -201,6 +211,14 @@ class CallFlow {
       );
       result = await window.open();
       _window = null;
+
+      // Noise, chatter or a mic problem: the buttons still work for a while.
+      if (!target.isSure && _isUnclear(result)) {
+        final timeUp = Completer<void>();
+        final timer = Timer(ReplyWindow.tick * _tapTicks, timeUp.complete);
+        await Future.any([stop.future, yes.future, timeUp.future]);
+        timer.cancel();
+      }
     } else {
       unawaited(TtsService.instance.stop());
     }
@@ -214,11 +232,19 @@ class CallFlow {
       return null;
     }
 
+    // In a noisy place even "haan" can get lost. Ask once more, with buttons.
+    // A mic that doesn't work at all is different: say so and stop.
+    if (target.isSure && result.heard != Heard.failed && _isUnclear(result)) {
+      return _ask(target.askAgain(), stop, mayChange: false, isRepeat: true);
+    }
+
     switch (result.heard) {
       case Heard.silence when target.isSure:
         await _place(target, stop);
       case Heard.silence:
         await _sayNoCall('Jawab nahi mila, isliye call nahi kiya.');
+      case Heard.unclear:
+        await _sayNoCall('Samajh nahi aaya, isliye call nahi kiya.');
       case Heard.failed || Heard.closed:
         await _sayNoCall('Mic theek se nahi chala, isliye call nahi kiya.');
       case Heard.speech:
@@ -243,6 +269,15 @@ class CallFlow {
     }
     return null;
   }
+
+  /// Neither a yes, a no, silence nor another name.
+  static bool _isUnclear(WindowResult result) => switch (result.heard) {
+        Heard.unclear || Heard.failed => true,
+        Heard.silence || Heard.closed => false,
+        Heard.speech => !result.saidNo &&
+            (!result.isComplete ||
+                ReplyWords.read(result.text).kind == ReplyKind.unclear),
+      };
 
   Future<void> _sayNoCall(String why) async {
     pending.value = null;

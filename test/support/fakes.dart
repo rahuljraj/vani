@@ -41,6 +41,9 @@ class FakeTts implements TtsService {
   Future<void> dispose() async {}
 }
 
+/// A reply for [FakeAudio]: a loud sound without words, as in a cafe.
+const noise = '<noise>';
+
 /// Answers each question about a call with the next line of [replies]. ''
 /// means the user stayed silent. With [available] false, the mic never starts.
 class FakeAudio implements AudioService {
@@ -53,6 +56,7 @@ class FakeAudio implements AudioService {
   @override
   Future<bool> listenForReply({
     required Duration listenFor,
+    required String localeId,
     required void Function(MicEvent event) onEvent,
   }) async {
     if (!available) return false;
@@ -61,7 +65,9 @@ class FakeAudio implements AudioService {
       return false;
     }
     final reply = _reply ??= replies.removeAt(0);
-    if (reply.isEmpty) {
+    if (reply == noise) {
+      Timer(listenFor, () => onEvent(const MicError('error_no_match')));
+    } else if (reply.isEmpty) {
       // Silence, on a mic that works.
       Timer(listenFor, () {
         onEvent(const MicLevel(-2));

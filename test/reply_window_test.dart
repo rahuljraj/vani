@@ -14,6 +14,7 @@ class _Mic implements AudioService {
   @override
   Future<bool> listenForReply({
     required Duration listenFor,
+    required String localeId,
     required void Function(MicEvent event) onEvent,
   }) async {
     sessions.add(onEvent);
@@ -34,14 +35,18 @@ void main() {
   WindowResult? result;
   var noHeard = 0;
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester,
+      {bool silenceMeansYes = true}) async {
     AudioService.instanceForTest = mic = _Mic();
     addTearDown(() => AudioService.instanceForTest = null);
     seconds = [];
     result = null;
     noHeard = 0;
     window = ReplyWindow(
-        seconds: 5, onSecondsLeft: seconds.add, onNo: () => noHeard++);
+        seconds: 5,
+        silenceMeansYes: silenceMeansYes,
+        onSecondsLeft: seconds.add,
+        onNo: () => noHeard++);
     window.open().then((r) => result = r);
     await tester.pump();
   }
@@ -143,7 +148,19 @@ void main() {
     await pass(tester, 2000);
     mic.send(noMatch);
     await tester.pump();
-    expect(result!.heard, Heard.failed);
+    expect(result!.heard, Heard.unclear);
+  });
+
+  testWidgets('when only a yes counts, it listens on through noise',
+      (tester) async {
+    await open(tester, silenceMeansYes: false);
+    await pass(tester, 2000);
+    mic.send(noMatch);
+    await pass(tester, 1000);
+    expect(result, isNull);
+    mic.send(const MicText('haan', isFinal: true));
+    await tester.pump();
+    expect(result!.text, 'haan');
   });
 
   testWidgets('ending just before the time is up still listens to the end',
@@ -161,7 +178,7 @@ void main() {
   for (final code in [
     'error_network', 'error_network_timeout', 'error_audio_error',
     'error_busy', 'error_client', 'error_permission', 'error_server',
-    'error_no_match', 'error_unknown (99)',
+    'error_unknown (99)',
   ]) {
     testWidgets('$code is not silence, even at the end', (tester) async {
       await open(tester);

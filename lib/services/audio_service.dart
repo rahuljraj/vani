@@ -135,6 +135,7 @@ class AudioService {
   /// means the user was silent. It is not passed on.
   Future<bool> listenForReply({
     required Duration listenFor,
+    required String localeId,
     required void Function(MicEvent event) onEvent,
   }) async {
     try {
@@ -148,7 +149,7 @@ class AudioService {
         onResult: (result) => onEvent(
             MicText(result.recognizedWords, isFinal: result.finalResult)),
         onSoundLevelChange: (level) => onEvent(MicLevel(level)),
-        localeId: 'en_IN',
+        localeId: localeId,
         // The plugin must end the session itself. After stop() it hides errors.
         listenFor: listenFor,
         listenOptions: SpeechListenOptions(

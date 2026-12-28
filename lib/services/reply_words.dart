@@ -27,7 +27,7 @@ class ReplyWords {
     'haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'yes', 'yeah', 'yep',
     'ok', 'okay', 'karo', 'kardo', 'theek', 'thik', 'bilkul', 'sahi',
     'correct',
-    'हाँ', 'हां', 'हा', 'करो', 'करदो', 'ठीक', 'बिल्कुल', 'सही', 'ओके',
+    'यस', 'येस', 'हाँजी', 'हांजी', 'हाँ', 'हां', 'हा', 'करो', 'करदो', 'ठीक', 'बिल्कुल', 'सही', 'ओके',
   };
 
   /// Fine beside a yes-word, but not a yes alone: "theek hai", "call karo".
@@ -41,7 +41,7 @@ class ReplyWords {
     'mat', 'cancel', 'rehne', 'rahne', 'ruko', 'ruk', 'rukja', 'rukiye',
     'band', 'stop', 'wait', 'badme', 'baad', 'chodo', 'chhodo', 'galat',
     'wrong', 'dont', "don't",
-    'नहीं', 'नही', 'नहि', 'ना', 'मत', 'रुको', 'रुक', 'रुकिए', 'बंद', 'रहने',
+    'नो', 'नहीं', 'नही', 'नहि', 'ना', 'मत', 'रुको', 'रुक', 'रुकिए', 'बंद', 'रहने',
     'बाद', 'छोड़ो', 'गलत', 'कैंसल', 'कैंसिल',
   };
 

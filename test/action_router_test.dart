@@ -31,6 +31,7 @@ const _contacts = {
 
 const _mummy = '9000000001';
 const _mukesh = '9000000002';
+const _askAgain = 'Theek se sunai nahi diya. Mummy ko call karun?';
 const _cancelled = 'Theek hai, call cancel kar diya.';
 const _unclear = 'Samajh nahi aaya, isliye call nahi kiya.';
 
@@ -98,10 +99,27 @@ void main() {
     }
 
     for (final other in ['tv dekho', 'mahi', 'haan mukesh', 'ko']) {
-      test('unclear: "$other" cancels', () async {
-        await say('mummy ko call karo', replies: [other]);
+      test('unclear: "$other" twice calls nobody', () async {
+        await say('mummy ko call karo', replies: [other, other]);
         expect(call.dialled, isEmpty);
-        expect(tts.spoken.last, _unclear);
+        expect(tts.spoken,
+            ['Mummy ko call kar rahi hoon.', _askAgain, _unclear]);
+      });
+    }
+
+    for (final (answer, dialled) in [
+      ('haan', [_mummy]),
+      ('हाँ', [_mummy]),
+      ('nahi', <String>[]),
+      ('नहीं', <String>[]),
+      ('', <String>[]),
+      (noise, <String>[]),
+      ('nahi mukesh ko', <String>[]),
+    ]) {
+      test('noise, then "$answer": calls ${dialled.length}', () async {
+        await say('mummy ko call karo', replies: [noise, answer]);
+        expect(tts.spoken[1], _askAgain);
+        expect(call.dialled, dialled);
       });
     }
 

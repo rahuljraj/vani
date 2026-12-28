@@ -26,10 +26,12 @@ void main() {
       }));
 
   var starts = true;
+  String? locale;
   setUp(() {
     starts = true;
     messenger.setMockMethodCallHandler(_plugin, (call) async {
       if (call.method == 'listen') {
+        locale = (call.arguments as Map)['localeId'] as String?;
         if (starts) await android('notifyStatus', 'listening');
         return starts;
       }
@@ -42,6 +44,7 @@ void main() {
     final events = <String>[];
     final ok = await AudioService.instance.listenForReply(
       listenFor: const Duration(seconds: 5),
+      localeId: 'hi_IN',
       onEvent: (e) => events.add(switch (e) {
         MicText(:final text, :final isFinal) => '$text ${isFinal ? 'final' : 'partial'}',
         MicLevel(:final level) => 'level $level',
@@ -54,6 +57,7 @@ void main() {
   test('passes on sound level, partial and final words', () async {
     final (ok, events) = await listen();
     expect(ok, isTrue);
+    expect(locale, 'hi_IN');
     await android('soundLevelChange', 2.5);
     await hear('na', isFinal: false);
     await hear('nahi', isFinal: true);

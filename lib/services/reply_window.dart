@@ -18,6 +18,9 @@ enum Heard {
   /// Someone spoke. See [WindowResult.text].
   speech,
 
+  /// There was a loud sound, but Android couldn't make out any words.
+  unclear,
+
   /// The mic or speech recognition didn't work, or we can't be sure it did.
   failed,
 
@@ -39,8 +42,21 @@ class WindowResult {
 }
 
 class ReplyWindow {
-  ReplyWindow({required int seconds, this.onSecondsLeft, this.onNo})
+  ReplyWindow({
+    required int seconds,
+    required this.silenceMeansYes,
+    this.inHindi = false,
+    this.onSecondsLeft,
+    this.onNo,
+  })
       : _length = seconds * _ticksPerSecond;
+
+  /// If not, unclear sounds are harmless, so it listens on through them.
+  final bool silenceMeansYes;
+
+  /// Hears a short "haan" better, but writes names in Hindi letters, which
+  /// don't match the contacts.
+  final bool inHindi;
 
   final void Function(int seconds)? onSecondsLeft;
 
@@ -67,6 +83,7 @@ class ReplyWindow {
   /// sends that only after a loud sound it couldn't understand, which may have
   /// been a "nahi". Quiet ones already arrive as a timeout.
   static const _silentError = 'error_speech_timeout';
+  static const _unclearError = 'error_no_match';
 
   final int _length;
 
@@ -120,6 +137,7 @@ class ReplyWindow {
     if (_end - _now < _shortestListen) _end = _now + _shortestListen;
     final started = await AudioService.instance.listenForReply(
       listenFor: tick * (_end - _now),
+      localeId: inHindi ? 'hi_IN' : 'en_IN',
       onEvent: (event) {
         if (session == _session && _sessionOpen) _onEvent(event);
       },
@@ -146,7 +164,13 @@ class ReplyWindow {
         }
         if (isFinal) _onSessionEnd(isComplete: text.trim().isNotEmpty);
       case MicError(:final code):
-        if (_text.isEmpty && code != _silentError) {
+        if (_text.isEmpty && code == _unclearError) {
+          if (silenceMeansYes || _now >= _length) {
+            _finish(const WindowResult(Heard.unclear));
+          } else {
+            _onSessionEnd(isComplete: false);
+          }
+        } else if (_text.isEmpty && code != _silentError) {
           _finish(const WindowResult(Heard.failed));
         } else {
           _onSessionEnd(isComplete: false);

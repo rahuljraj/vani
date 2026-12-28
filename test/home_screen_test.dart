@@ -27,6 +27,7 @@ class _Mic implements AudioService {
   @override
   Future<bool> listenForReply({
     required Duration listenFor,
+    required String localeId,
     required void Function(MicEvent event) onEvent,
   }) async {
     onReply = onEvent;
@@ -181,6 +182,30 @@ void main() {
       expect(phone.actions, ['call:9000000001']);
       expect(cancel, findsNothing);
       expect(talk, findsOneWidget);
+    });
+
+    testWidgets('after noise, the Haan button calls even if the mic then fails',
+        (tester) async {
+      await startCall(tester);
+      mic.onReply!(const MicError('error_no_match'));
+      await wait(tester, 500);
+      expect(phone.actions, isEmpty);
+      mic.onReply!(const MicError('error_network'));
+      await wait(tester, 4000);
+      expect(cancel, findsOneWidget);
+      await tester.tap(find.text('Haan, call karo'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000001']);
+    });
+
+    testWidgets('after noise, doing nothing never calls', (tester) async {
+      await startCall(tester);
+      mic.onReply!(const MicError('error_no_match'));
+      await wait(tester, 500);
+      await staySilent(tester);
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+      expect(cancel, findsNothing);
     });
 
     testWidgets('Cancel stops it', (tester) async {
