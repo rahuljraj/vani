@@ -54,6 +54,10 @@ class FastIntentEngine {
   print('🔍 FastIntent normalized: "$t"');
 
   // Step 2: Disambiguate ambiguous brand mentions (Blinkit vs LinkedIn, etc.)
+  // `said` stays exactly what the user said. The app name added to `t` below is
+  // only a hint about which app is meant, so it must never end up in a contact
+  // or a place ("papa ko phone lagao" once looked for "amazon papa").
+  final said = t;
   final resolved = IntentDisambiguator.resolve(t);
   if (resolved != null) {
     print('🎯 Disambiguator resolved to: $resolved');
@@ -63,18 +67,19 @@ class FastIntentEngine {
   }
 
   // Step 3: Run the match chain
-  final result = _torch(t)
-      ?? _call(t)
-      ?? _openApp(t)  
-      ?? _navigate(t)
-      ?? _nearby(t)
+  final result = _torch(said)
+      ?? _call(said)
+      ?? _openApp(said)
+      ?? _openApp(t)
+      ?? _navigate(said)
+      ?? _nearby(said)
       ?? _blinkit(t)
       ?? _swiggy(t)
       ?? _amazon(t)    
       ?? _zomato(t)
-      ?? _youtube(t)
+      ?? _youtube(said)
       ?? _searchInApp(t)  
-      ?? _whatsapp(t)
+      ?? _whatsapp(said, hint: t)
       ?? _greeting(t);
 
   if (result != null) {
@@ -521,8 +526,10 @@ static VaniIntent? _searchInApp(String t) {
 }
          
   // ── WhatsApp ────────────────────────────────────────────────────────────────
-  static VaniIntent? _whatsapp(String t) {
-    final hasWa = t.contains('whatsapp') ||
+  /// [hint] may have "whatsapp" added when the words point to it, as in
+  /// "papa ko message kar do". Names and messages come only from [t].
+  static VaniIntent? _whatsapp(String t, {required String hint}) {
+    final hasWa = hint.contains('whatsapp') ||
                   t.contains('message karo') || t.contains('msg karo') ||
                   t.contains('message bhej')  || t.contains('msg bhej');
     if (!hasWa) return null;
