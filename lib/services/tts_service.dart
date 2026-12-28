@@ -33,7 +33,8 @@ class TtsService {
         _log.i('TTS: English en-IN active');
       }
 
-      await _tts.setSpeechRate(0.85); // Slightly slower, clearer
+      // On Android the plugin doubles this value: 0.5 is normal speed.
+      await _tts.setSpeechRate(0.45); // 0.9x: slightly slower, clearer
       await _tts.setVolume(1.0);
       await _tts.setPitch(1.05);      // Slightly warmer tone
       await _tts.awaitSpeakCompletion(true);
