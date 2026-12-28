@@ -5,6 +5,7 @@
 // like dialing, the safe failure is "don't act."
 
 import 'dart:async';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:logger/logger.dart';
 import 'audio_service.dart';
 import 'tts_service.dart';
@@ -16,6 +17,10 @@ class ConfirmationService {
   static ConfirmationService get instance =>
       _instance ??= ConfirmationService._();
   ConfirmationService._();
+
+  /// Tests replace the shared instance with a fake; null restores the real one.
+  @visibleForTesting
+  static set instanceForTest(ConfirmationService? value) => _instance = value;
 
   final _log = Logger();
 

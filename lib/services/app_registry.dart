@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:logger/logger.dart';
 import 'package:string_similarity/string_similarity.dart';
@@ -6,6 +7,10 @@ class AppRegistry {
   static AppRegistry? _instance;
   static AppRegistry get instance => _instance ??= AppRegistry._();
   AppRegistry._();
+
+  /// Tests replace the shared instance with a fake; null restores the real one.
+  @visibleForTesting
+  static set instanceForTest(AppRegistry? value) => _instance = value;
 
   final _channel = const MethodChannel('com.vani/app_actions');
   final _log = Logger();
