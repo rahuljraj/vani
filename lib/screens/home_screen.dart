@@ -32,6 +32,8 @@ class _HomeScreenState extends State<HomeScreen>
   String    _response         = '';
   bool      _modelReady       = false;
   bool      _autoListened     = false;   // QS tile launch started the mic
+  bool      _micBusy          = false;   // the mic is starting or stopping
+  bool      _placingCall      = false;
   bool      _modelError       = false;
   String    _modelErrorReason = '';
   bool      _isDownloading    = false;
@@ -186,7 +188,29 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   // ── Recording ───────────────────────────────────
+  /// One tap starts listening. A second tap, or silence, ends it.
+  void _onMicTap() {
+    // While VANI is about to call someone it listens for "nahi" itself.
+    // Taking the mic away then would count as silence and place the call.
+    if (_placingCall) return;
+    if (_state == VaniState.listening) {
+      _stopAndProcess();
+    } else {
+      _startListening();
+    }
+  }
+
   Future<void> _startListening() async {
+    if (_micBusy) return;
+    _micBusy = true;
+    try {
+      await _listen();
+    } finally {
+      _micBusy = false;
+    }
+  }
+
+  Future<void> _listen() async {
   if (_state == VaniState.thinking) return;
     // Intentionally NOT gated on _modelReady: STT (online) + FastIntentEngine
   // handle ~90% of commands with no model. An unmatched command returns a
@@ -214,9 +238,16 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
   Future<void> _stopAndProcess() async {
-    if (_state != VaniState.listening) return;
+    // Stopping the mic also reports silence, so this can be asked for twice.
+    if (_state != VaniState.listening || _micBusy) return;
 
-    final text = await AudioService.instance.stopSttListening();
+    final String text;
+    _micBusy = true;
+    try {
+      text = await AudioService.instance.stopSttListening();
+    } finally {
+      _micBusy = false;
+    }
 
     if (text.trim().isEmpty) {
       if (mounted) setState(() => _state = VaniState.idle);
@@ -224,11 +255,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     await processText(text);
-  }
-
-  Future<void> _cancelListening() async {
-    await AudioService.instance.stopSttListening();
-    if (mounted) setState(() => _state = VaniState.idle);
   }
 
   // ── Process Text (called from text input) ───────
@@ -271,9 +297,17 @@ class _HomeScreenState extends State<HomeScreen>
       if (mounted) setState(() => _response = text);
     };
 
-    await _router.execute(intent);
+    _placingCall = intent.actionCode == 'phone_dial';
+    try {
+      await _router.execute(intent);
+    } finally {
+      _placingCall = false;
+    }
 
-    if (mounted) setState(() => _state = VaniState.idle);
+    // The user may have started a new command meanwhile. Leave that alone.
+    if (mounted && _state == VaniState.speaking) {
+      setState(() => _state = VaniState.idle);
+    }
   }
 
  void _onChoice(String label) {
@@ -370,8 +404,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (_modelError) return 'Error — Retry karein';
     if (_loadingStep.isNotEmpty) return _loadingStep;
-   if (!InferenceConfig.gemmaEnabled) return VaniStrings.holdToSpeak;
-    return _modelReady ? VaniStrings.holdToSpeak : VaniStrings.modelLoading;
+   if (!InferenceConfig.gemmaEnabled) return VaniStrings.tapToSpeak;
+    return _modelReady ? VaniStrings.tapToSpeak : VaniStrings.modelLoading;
   }
 
  @override
@@ -562,10 +596,11 @@ class _HomeScreenState extends State<HomeScreen>
     final isThinking  = _state == VaniState.thinking;
     final disabled    = isThinking;   // beta: mic not gated on model load
 
-    return GestureDetector(
-     onTapDown:   disabled ? null : (_) => _startListening(),
-     onTapUp:     disabled ? null : (_) => _stopAndProcess(),
-     onTapCancel: disabled ? null : ()  => _cancelListening(),
+    return Semantics(
+      button: true,
+      label: isListening ? 'Rokiye' : 'Boliye',
+      child: GestureDetector(
+      onTap: disabled ? null : _onMicTap,
       child: AnimatedBuilder(
         animation: _pulseAnim,
         builder: (_, child) {
@@ -608,6 +643,7 @@ class _HomeScreenState extends State<HomeScreen>
                   : VaniColors.background,
               ),
         ),
+      ),
       ),
     );
   }

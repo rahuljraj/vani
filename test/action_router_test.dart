@@ -147,9 +147,9 @@ void main() {
 
   // The real actions, on a pretend phone.
   group('who is really reached', () {
-    Future<void> really(String command, Map<String, String> contacts) async {
-      phone = FakePhone(
-          apps: const {'com.whatsapp': 'WhatsApp'}, contacts: contacts);
+    Future<void> really(String command, Map<String, String> contacts,
+        {Map<String, String> apps = const {'com.whatsapp': 'WhatsApp'}}) async {
+      phone = FakePhone(apps: apps, contacts: contacts);
       await phone.install();
       usedCall = CallAction();
       usedMaps = MapsAction();
@@ -187,11 +187,21 @@ void main() {
       expect(phone.actions, ['link:https://wa.me/919000000001']);
     });
 
-    test('directions and nearby open the right Maps link', () async {
+    test('directions open in Google Maps when it is installed', () async {
+      await really('station jaana hai', {},
+          apps: {'com.google.android.apps.maps': 'Maps'});
+      expect(phone.actions, [
+        'url:com.google.android.apps.maps:'
+            'google.navigation:q=station&mode=d',
+      ]);
+    });
+
+    test('without Google Maps, directions and nearby open the right link',
+        () async {
       await really('station jaana hai', {});
-      expect(phone.actions, ['link:google.navigation:q=station&mode=d']);
+      expect(phone.actions.last, 'link:google.navigation:q=station&mode=d');
       await really('petrol pump near me', {});
-      expect(phone.actions, ['link:geo:0,0?q=petrol%20pump%20near%20me']);
+      expect(phone.actions.last, 'link:geo:0,0?q=petrol%20pump%20near%20me');
     });
   });
 

@@ -1,9 +1,13 @@
 // lib/services/actions/maps_action.dart
 
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:logger/logger.dart';
 
 class MapsAction {
+  static const _channel = MethodChannel('com.vani/app_actions');
+  static const _googleMaps = 'com.google.android.apps.maps';
+
   final _log = Logger();
 
   /// v1.1 reliability: every stage is guarded; returns false only when ALL
@@ -56,8 +60,19 @@ class MapsAction {
     );
   }
 
-  /// canLaunchUrl + launchUrl with all failure modes caught.
+  /// Opens [uri] in Google Maps itself. Other apps, such as Uber, also accept
+  /// these links, and Android would ask the user to choose. Falls back to any
+  /// app that can open it when Google Maps is missing.
   Future<bool> _tryLaunch(Uri uri, {bool external = false}) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('launchUrlInPackage', {
+        'url': uri.toString(),
+        'package': _googleMaps,
+      });
+      if (ok == true) return true;
+    } catch (e) {
+      _log.w('Google Maps launch failed for $uri: $e');
+    }
     try {
       if (!external && !await canLaunchUrl(uri)) return false;
       return await launchUrl(
