@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vani/screens/home_screen.dart';
+import 'package:vani/screens/vani_widgets.dart';
 import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
 import 'package:vani/services/fast_intent_engine.dart';
@@ -195,6 +196,15 @@ void main() {
     await wait(tester, 2000);
     expect(phone.actions, isEmpty);
     expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard icon is in the middle of its button',
+      (tester) async {
+    await open(tester);
+    final icon = find.byIcon(Icons.keyboard_rounded);
+    final button = find.ancestor(of: icon, matching: find.byType(VaniButton));
+    expect(tester.getCenter(icon).dx,
+        moreOrLessEquals(tester.getCenter(button).dx, epsilon: 0.5));
   });
 
   test('every tile suggests a command that VANI knows', () {

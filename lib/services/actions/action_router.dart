@@ -185,7 +185,7 @@ class ActionRouter {
       _log.w('🔎 Pinned deep-link failed for $name, falling back');
     }
 
-    // Fallback: open the app plain — honest copy, no fake "dhundh raha hoon".
+    // Fallback: open the app plain — honest copy, no fake "dhundh rahi hoon".
     if (pkg.isNotEmpty) {
       final ok = await AppRegistry.instance.launchApp(pkg);
       if (ok) {
@@ -255,7 +255,7 @@ class ActionRouter {
   /// Zomato v1.1 — DEGRADED ON PURPOSE, honestly. The zomato:// search scheme
   /// opens the app but ignores the query (verified Jun 2026), and no working
   /// https app-link is known yet. So: open the app, no fake search promise
-  /// (speak copy says "khol raha hoon"). Web search only if app is missing.
+  /// (speak copy says "khol rahi hoon"). Web search only if app is missing.
   /// Probe for a real link before re-enabling in-app search — see
   /// docs/v1.1-device-checklist.md.
   Future<void> _handleZomato(VaniIntent intent) async {

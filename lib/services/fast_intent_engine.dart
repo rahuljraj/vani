@@ -148,8 +148,8 @@ class FastIntentEngine {
       app:    AppTarget.none,
       params: {'contact': contact},
       speak:  contact.isNotEmpty
-                ? '$contact ko call kar raha hoon'
-                : 'Dialer khol raha hoon',
+                ? '$contact ko call kar rahi hoon'
+                : 'Dialer khol rahi hoon',
       action: 'phone_dial',
     );
   }
@@ -188,7 +188,7 @@ class FastIntentEngine {
       type:   IntentType.chat,
       app:    AppTarget.none,
       params: {'on': turnOn.toString()},
-      speak:  turnOn ? 'Torch chalu kar raha hoon' : 'Torch band kar raha hoon',
+      speak:  turnOn ? 'Torch chalu kar rahi hoon' : 'Torch band kar rahi hoon',
       action: 'torch_toggle',
     );
   }
@@ -271,7 +271,7 @@ class FastIntentEngine {
     type:   IntentType.chat,
     app:    AppTarget.none,
     params: {'package': app.packageName, 'name': app.displayName},
-    speak:  '${app.displayName} khol raha hoon',
+    speak:  '${app.displayName} khol rahi hoon',
     action: 'app_launch',
   );
 }
@@ -300,7 +300,7 @@ class FastIntentEngine {
       type:    IntentType.navigate,
       app:     AppTarget.googleMaps,
       params:  {'destination': dest},
-      speak:   '$dest ka rasta dikha raha hoon',
+      speak:   '$dest ka rasta dikha rahi hoon',
       action:  'maps_navigate',
     );
   }
@@ -324,7 +324,7 @@ class FastIntentEngine {
       type:   IntentType.findNearby,
       app:    AppTarget.googleMaps,
       params: {'place_type': place},
-      speak:  'Paas ka $place dhundh raha hoon',
+      speak:  'Paas ka $place dhundh rahi hoon',
       action: 'maps_nearby',
     );
   }
@@ -343,7 +343,7 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.blinkit,
       params: {'item': cleaned, if (qty != null) 'quantity': qty},
-      speak:  'Blinkit pe $cleaned dhundh raha hoon',
+      speak:  'Blinkit pe $cleaned dhundh rahi hoon',
       action: 'blinkit_search',
     );
   }
@@ -358,7 +358,7 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.swiggy,
       params: {'item': item},
-      speak:  'Swiggy pe $item dhundh raha hoon',
+      speak:  'Swiggy pe $item dhundh rahi hoon',
       action: 'swiggy_search',
     );
   }
@@ -396,7 +396,7 @@ class FastIntentEngine {
     type:   IntentType.searchProduct,
     app:    AppTarget.amazon,
     params: {'item': item, 'query': item},
-    speak:  item.isEmpty ? 'Amazon khol raha hoon' : 'Amazon pe $item dhundh raha hoon',
+    speak:  item.isEmpty ? 'Amazon khol rahi hoon' : 'Amazon pe $item dhundh rahi hoon',
     action: 'amazon_search',
   );
 }
@@ -406,7 +406,7 @@ class FastIntentEngine {
   // ── Zomato ──────────────────────────────────────────────────────────────────
   // v1.1: DEGRADED, honestly. No working in-app search link is known
   // (zomato:// opens the app but drops the query), so the copy promises only
-  // an open — "khol raha hoon" — never a search. The item still rides along
+  // an open — "khol rahi hoon" — never a search. The item still rides along
   // in params so the router/web fallback can use it.
   static VaniIntent? _zomato(String t) {
     if (!t.contains('zomato')) return null;
@@ -417,7 +417,7 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.zomato,
       params: {'item': item},
-      speak:  'Zomato khol raha hoon — $item wahan khud dhundhna',
+      speak:  'Zomato khol rahi hoon — $item wahan khud dhundhna',
       action: 'zomato_search',
     );
   }
@@ -460,7 +460,7 @@ class FastIntentEngine {
       type:   IntentType.playMedia,
       app:    AppTarget.youtube,
       params: {'query': query},
-      speak:  'YouTube pe $query laga raha hoon',
+      speak:  'YouTube pe $query laga rahi hoon',
       action: 'youtube_search',
     );
   }
@@ -507,7 +507,7 @@ static VaniIntent? _searchInApp(String t) {
         'query':   query,
         'uri':     uri.toString(),
       },
-      speak:  '${app.displayName} pe $query dhundh raha hoon',
+      speak:  '${app.displayName} pe $query dhundh rahi hoon',
       action: 'app_search_deeplink',
     );
   }
@@ -521,7 +521,7 @@ static VaniIntent? _searchInApp(String t) {
       'package': app.packageName,
       'name':    app.displayName,
     },
-    speak:  '${app.displayName} khol raha hoon',
+    speak:  '${app.displayName} khol rahi hoon',
     action: 'app_launch',
   );
 }
@@ -567,16 +567,16 @@ static VaniIntent? _searchInApp(String t) {
         if (message.isNotEmpty) 'message': message,
       },
       speak:  message.isNotEmpty
-                ? (contact.isNotEmpty ? '$contact ko message likh raha hoon'
-                                      : 'Message likh raha hoon')
-                : (contact.isNotEmpty ? '$contact ka WhatsApp khol raha hoon'
-                                      : 'WhatsApp khol raha hoon'),
+                ? (contact.isNotEmpty ? '$contact ko message likh rahi hoon'
+                                      : 'Message likh rahi hoon')
+                : (contact.isNotEmpty ? '$contact ka WhatsApp khol rahi hoon'
+                                      : 'WhatsApp khol rahi hoon'),
       action: 'whatsapp_open',
     );
   }
   // ── Greetings ───────────────────────────────────────────────────────────────
   static const _greetMap = <String, String>{
-    'hello':        'Hello! Kya madad kar sakta hoon?',
+    'hello':        'Hello! Kya madad kar sakti hoon?',
     'hi ':          'Hi! Bataiye kya karein?',
     'namaste':      'Namaste! Kya seva karein?',
     'namaskar':     'Namaskar! Kya madad karein?',
@@ -699,8 +699,8 @@ static VaniIntent? _searchInApp(String t) {
         'name':    name,
         if (item.isNotEmpty) 'query': item,
       },
-      speak:  item.isNotEmpty ? '$name pe $item dhundh raha hoon'
-                              : '$name khol raha hoon',
+      speak:  item.isNotEmpty ? '$name pe $item dhundh rahi hoon'
+                              : '$name khol rahi hoon',
       action: 'app_search_deeplink',
     );
   }
@@ -716,7 +716,7 @@ static VaniIntent? _searchInApp(String t) {
       type:   IntentType.orderFood,
       app:    AppTarget.swiggy,
       params: {'item': item},
-      speak:  'Swiggy pe $item dhundh raha hoon',
+      speak:  'Swiggy pe $item dhundh rahi hoon',
       action: 'swiggy_search',
     );
   }

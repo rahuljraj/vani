@@ -115,7 +115,7 @@ class _AppsScreenState extends State<AppsScreen> {
           const Expanded(
             child: Text(
               'Sirf aap decide karte hain kaunsa app\n'
-              'VANI use kar sakta hai.',
+              'VANI use kar sakti hai.',
               style: TextStyle(
                 color:    VaniColors.textSecondary,
                 fontSize: 13,

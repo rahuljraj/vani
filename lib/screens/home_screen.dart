@@ -268,8 +268,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (item.isNotEmpty) 'query': item,
             if (uri != null) 'uri': uri.toString(),
           },
-          speakText: item.isEmpty ? '$label khol raha hoon'
-                                  : '$label pe $item dhundh raha hoon',
+          speakText: item.isEmpty ? '$label khol rahi hoon'
+                                  : '$label pe $item dhundh rahi hoon',
           actionCode: 'app_search_deeplink',
         ));
         return;

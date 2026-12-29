@@ -67,7 +67,8 @@ class VaniButton extends StatelessWidget {
                   direction: stacked ? Axis.vertical : Axis.horizontal,
                   children: [
                     if (mark != null) mark,
-                    if (mark != null && !stacked) const SizedBox(width: 12),
+                    if (mark != null && !stacked && label.isNotEmpty)
+                      const SizedBox(width: 12),
                     Text(
                       label,
                       style: TextStyle(

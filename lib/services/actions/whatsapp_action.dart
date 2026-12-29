@@ -25,7 +25,7 @@ class WhatsAppAction {
       }
       _log.w('No usable number for "$name" — opening WhatsApp home');
       await TtsService.instance
-          .speak('$name ka number nahi mila — WhatsApp khol raha hoon.');
+          .speak('$name ka number nahi mila — WhatsApp khol rahi hoon.');
     }
     return await AppRegistry.instance.launchApp(_pkg);
   }
@@ -46,7 +46,7 @@ class WhatsAppAction {
     // and say so honestly instead of pretending the draft is ready.
     _log.w('No number for "$contact" — opening WhatsApp home');
     await TtsService.instance.speak(
-        '$contact ka number nahi mila — WhatsApp khol raha hoon, message khud bhejna.');
+        '$contact ka number nahi mila — WhatsApp khol rahi hoon, message khud bhejna.');
     return await AppRegistry.instance.launchApp(_pkg);
   }
 
