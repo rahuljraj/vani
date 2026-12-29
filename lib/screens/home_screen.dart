@@ -443,24 +443,34 @@ class _HomeScreenState extends State<HomeScreen>
     return Scaffold(
       backgroundColor: VaniColors.background,
       body: SafeArea(
-        child: Column(
+        child: ValueListenableBuilder<PendingCall?>(
+          valueListenable: _router.calls.pending,
+          builder: (_, call, __) => Column(
           children: [
             _buildTopBar(),
-            const Spacer(),
-            _buildTranscript(),
-            _buildResponse(),
-             _buildChoices(),
-            const Spacer(),
-            ValueListenableBuilder<PendingCall?>(
-              valueListenable: _router.calls.pending,
-              builder: (_, call, __) => call != null
-                  ? _buildPendingCall(call)
-                  : Column(children: [
-                      _buildMicButton(),
-                      const SizedBox(height: 12),
-                      _buildStatusText(),
+            if (call != null && call.choices.isNotEmpty)
+              Expanded(child: _buildCallChoices(call))
+            else ...[
+              // Long text scrolls, so it never pushes Cancel off the screen.
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(children: [
+                      _buildTranscript(),
+                      _buildResponse(),
+                      _buildChoices(),
                     ]),
-            ),
+                  ),
+                ),
+              ),
+              if (call != null)
+                _buildPendingCall(call)
+              else ...[
+                _buildMicButton(),
+                const SizedBox(height: 12),
+                _buildStatusText(),
+              ],
+            ],
             if (_modelError) ...[
               const SizedBox(height: 8),
               if (_modelErrorReason.isNotEmpty)
@@ -508,6 +518,7 @@ class _HomeScreenState extends State<HomeScreen>
             _buildTextInput(),
             const SizedBox(height: 24),
           ],
+        ),
         ),
       ),
     );
@@ -682,6 +693,117 @@ class _HomeScreenState extends State<HomeScreen>
         ],
       ),
     );
+  }
+
+  // ── Several people fit the name ─────────────────
+  // The question and names scroll if they have to. The buttons never do.
+  Widget _buildCallChoices(PendingCall call) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    const label = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _buildResponse(),
+                    const SizedBox(height: 16),
+                    for (final contact in call.choices) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () => _router.calls.pick(contact),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: VaniColors.surfaceLight,
+                            foregroundColor: VaniColors.primary,
+                            minimumSize: const Size.fromHeight(68),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 8),
+                            shape: shape,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      contact.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Number ka end: ${_lastDigits(contact.number)}',
+                                      style: const TextStyle(
+                                        color: Color(0xFFBBBBBB), fontSize: 16),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.call_rounded,
+                                  color: VaniColors.speaking, size: 28),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 72,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (call.hasMore) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _router.calls.showMore,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: VaniColors.primary,
+                          side: const BorderSide(
+                            color: VaniColors.textSecondary),
+                          shape: shape,
+                        ),
+                        child: const FittedBox(
+                            child: Text('Koi aur', style: label)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () =>
+                          _router.calls.cancel(CallStop.cancelButton),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: VaniColors.listening,
+                        foregroundColor: Colors.white,
+                        shape: shape,
+                      ),
+                      child: const FittedBox(
+                          child: Text('Cancel', style: label)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+    );
+  }
+
+  static String _lastDigits(String number) {
+    final digits = number.replaceAll(RegExp(r'\D'), '');
+    return digits.length > 4 ? digits.substring(digits.length - 4) : digits;
   }
 
   // ── Mic Button ──────────────────────────────────

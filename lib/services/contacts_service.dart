@@ -130,6 +130,43 @@ class ContactsService {
     return words(name).contains(words(spoken));
   }
 
+  /// Everyone [spokenName] could mean, one row per number, best fit first. For
+  /// the user to choose from, so it is wider than [find]. Never call the first.
+  Future<List<Contact>> candidates(String spokenName) async {
+    if (!await ensureLoaded()) return const [];
+    final q = spokenName.toLowerCase().trim();
+    final qn = _norm(q);
+    if (qn.isEmpty) return const [];
+
+    var hits = _contacts.where((c) => _norm(c.name) == qn).toList();
+    if (hits.isEmpty) {
+      hits = _contacts.where((c) => _norm(c.name).contains(qn)).toList();
+      int rank(Contact c) => _isWholeWords(q, c.name) ? 0 : 1;
+      hits.sort((a, b) {
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank != 0
+            ? byRank
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    }
+    final seen = <String>{};
+    return hits.where((c) => seen.add(_digits(c.number))).toList();
+  }
+
+  /// The people in [from] that [spoken] fits: the full name if there is one,
+  /// otherwise whole words of it, such as a surname.
+  static List<Contact> narrow(List<Contact> from, String spoken) {
+    final full = _norm(spoken);
+    if (full.isEmpty) return const [];
+    final exact = from.where((c) => _norm(c.name) == full).toList();
+    return exact.isNotEmpty
+        ? exact
+        : from.where((c) => _isWholeWords(spoken, c.name)).toList();
+  }
+
+  /// True if both are saved under the same name.
+  static bool sameName(Contact a, Contact b) => _norm(a.name) == _norm(b.name);
+
   /// Best match for a spoken name, or null if no good match.
   Future<ContactMatch?> find(String spokenName) async {
     if (!await ensureLoaded() || _contacts.isEmpty) return null;

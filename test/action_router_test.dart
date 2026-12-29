@@ -201,8 +201,6 @@ void main() {
           {'Rohan': '9000000001'}),
       ('the word is only part of a name', 'ram', 'Ramesh',
           {'Ramesh': '9000000001'}),
-      ('one name has two numbers', 'raju', 'Raju',
-          {'Raju': '9000000001', 'raju': '9000000002'}),
     ]) {
       test('asks first when $why', () async {
         await really('$said ko call karo', contacts, replies: ['']);
@@ -214,6 +212,73 @@ void main() {
       });
     }
 
+    const rajus = {'Raju Sharma': '9000000001', 'Raju Verma': '9000000002'};
+    const whichRaju = 'raju naam ke kai contacts hain. Kisko call karun?';
+
+    for (final answer in ['', noise, 'haan', 'raju ko', 'tv dekho', 'mukesh ko']) {
+      test('two people share the name: "$answer" calls nobody', () async {
+        await really('raju ko call karo', rajus, replies: [answer]);
+        expect(tts.spoken,
+            [whichRaju, 'Jawab nahi mila, isliye call nahi kiya.']);
+        expect(phone.actions, isEmpty);
+      });
+    }
+
+    for (final answer in ['nahi', 'cancel', 'nahi raju verma ko']) {
+      test('two people share the name: "$answer" cancels', () async {
+        await really('raju ko call karo', rajus, replies: [answer]);
+        expect(tts.spoken, [whichRaju, _cancelled]);
+        expect(phone.actions, isEmpty);
+      });
+    }
+
+    for (final answer in ['verma', 'raju verma ko call karo', 'Verma ko']) {
+      test('"$answer" picks Raju Verma, but still needs a haan', () async {
+        await really('raju ko call karo', rajus, replies: [answer, '']);
+        expect(tts.spoken[1], 'Raju Verma ko call karun?');
+        expect(phone.actions, isEmpty);
+
+        await really('raju ko call karo', rajus, replies: [answer, 'haan']);
+        expect(phone.actions, ['call:9000000002']);
+      });
+    }
+
+    test('the full name wins over a longer one', () async {
+      await really('raju ko call karo',
+          {'Raju Verma': '9000000001', 'Raju Verma Office': '9000000002'},
+          replies: ['raju verma', 'haan']);
+      expect(phone.actions, ['call:9000000001']);
+    });
+
+    test('one name with two numbers: asks which, never guesses', () async {
+      for (final answer in ['', 'haan', 'raju']) {
+        await really('raju ko call karo',
+            {'Raju': '9000000001', 'raju': '9000000002'}, replies: [answer]);
+        expect(phone.actions, isEmpty);
+      }
+      expect(tts.spoken.first,
+          'Raju ke 2 number hain. Kis par call karun?');
+    });
+
+    test('a corrected name can fit several people too', () async {
+      await really('mummy ko call karo', {'Mummy': '9000000009', ...rajus},
+          replies: ['nahi raju ko', '']);
+      expect(tts.spoken[1], whichRaju);
+      expect(phone.actions, isEmpty);
+    });
+
+    test('one number under two names is one choice', () async {
+      const same = {'Raju Sharma': '9000000001', 'Raju Shop': '+91 90000 00001'};
+      await really('raju ko call karo', same, replies: ['']);
+      expect(tts.spoken.first, endsWith(' ko call karun?'));
+      expect(phone.actions, isEmpty);
+    });
+
+    test('WhatsApp still opens no chat when the name fits two people', () async {
+      await really('raju ko whatsapp karo ki main aa raha hoon', rajus);
+      expect(phone.actions.where((a) => a.contains('90000')), isEmpty);
+    });
+
     test('the same number saved twice needs no question', () async {
       await really('raju ko call karo',
           {'Raju': '9000000001', 'raju': '+91 90000 00001'}, replies: ['']);
@@ -221,8 +286,6 @@ void main() {
     });
 
     for (final (why, name, contacts) in [
-      ('two people share the name', 'raju',
-          {'Raju Sharma': '9000000001', 'Raju Verma': '9000000002'}),
       ('two names sound alike', 'mohan',
           {'Rohan': '9000000001', 'Sohan': '9000000002'}),
       ('the only contact is someone else', 'sunil', {'Sushil': '9000000001'}),

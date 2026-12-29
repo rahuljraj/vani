@@ -65,6 +65,9 @@ class ReplyWords {
 
   static bool hasNo(String text) => _split(text).any(_no.contains);
 
+  /// The name in a short answer such as "Sharma ko call karo", or ''.
+  static String nameIn(String text) => _name(_split(text));
+
   static Reply read(String text) {
     final words = _split(text);
     if (words.isEmpty) return const Reply(ReplyKind.unclear);

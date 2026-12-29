@@ -4,7 +4,8 @@
 //
 // The contact is settled first, VANI says the saved name, and only that number
 // can be dialled. A clear match gets a countdown, and silence places the call.
-// Anything less certain needs a clear "haan". Cancel always wins.
+// Anything less certain needs a clear "haan". If the name fits several people,
+// or one with several numbers, the user picks from a list. Cancel always wins.
 
 import 'dart:async';
 
@@ -22,8 +23,23 @@ enum CallStop { cancelButton, leftApp, newCommand }
 /// What the screen shows while a call is waiting.
 @immutable
 class PendingCall {
-  const PendingCall(this.name, {required this.needsYes, this.secondsLeft});
+  const PendingCall(this.name, {required this.needsYes, this.secondsLeft})
+      : choices = const [],
+        hasMore = false;
+
+  /// A list to pick from. Nobody is called without a tap or a clear "haan".
+  const PendingCall.choose(this.choices, {required this.hasMore})
+      : name = '',
+        needsYes = false,
+        secondsLeft = null;
+
   final String name;
+
+  /// Empty unless the user must pick someone.
+  final List<Contact> choices;
+
+  /// There are more people behind "Koi aur".
+  final bool hasMore;
 
   /// The user must say or tap "haan".
   final bool needsYes;
@@ -55,6 +71,13 @@ class CallFlow {
   /// How long the buttons stay when the mic is of no use. In ticks.
   static const _tapTicks = 24;
 
+  /// Reading a list takes longer. In ticks, after VANI stops listening.
+  static const _pickTicks = 80;
+  static const _choicesPerPage = 3;
+
+  /// A name that fits more than this needs a better name, not more pages.
+  static const _mostChoices = 9;
+
   final CallAction _call;
 
   /// Speaks a line and shows it. False if it couldn't be spoken.
@@ -70,6 +93,8 @@ class CallFlow {
 
   Completer<CallStop>? _stop;
   Completer<void>? _yes;
+  Completer<Contact>? _pick;
+  void Function()? _showMore;
   Completer<void>? _done;
   ReplyWindow? _window;
 
@@ -98,6 +123,17 @@ class CallFlow {
     _window?.close();
   }
 
+  /// The user tapped a name in the list.
+  void pick(Contact contact) {
+    final pick = _pick;
+    if (pick == null || pick.isCompleted) return;
+    pick.complete(contact);
+    _window?.close();
+  }
+
+  /// The user tapped "Koi aur".
+  void showMore() => _showMore?.call();
+
   Future<void> run(String spoken) async {
     // Nothing may run between the last check and taking over.
     while (_stop != null) {
@@ -111,6 +147,8 @@ class CallFlow {
       pending.value = null;
       _stop = null;
       _yes = null;
+      _pick = null;
+      _showMore = null;
       _window = null;
       done.complete();
     }
@@ -118,13 +156,16 @@ class CallFlow {
 
   Future<void> _run(String spoken, Completer<CallStop> stop) async {
     _findingContact = true;
+    final List<Contact> people;
     final _Target? target;
     try {
-      target = await _findTarget(spoken);
+      people = await _candidates(spoken);
+      target = people.length > 1 ? null : await _findTarget(spoken, people);
     } finally {
       _findingContact = false;
     }
     if (stop.isCompleted) return _sayStopped(await stop.future);
+    if (people.length > 1) return _choose(spoken, people, stop);
     if (target == null) {
       await say('$spoken naam contacts mein nahi mila.');
       return;
@@ -134,6 +175,9 @@ class CallFlow {
     if (other == null) return;
 
     // "Nahi, Mukesh ko". One change only, and only to a name we are sure of.
+    final others = await _candidates(other);
+    if (stop.isCompleted) return _sayStopped(await stop.future);
+    if (others.length > 1) return _choose(other, others, stop);
     final match = await ContactsService.instance.find(other);
     if (stop.isCompleted) return _sayStopped(await stop.future);
     if (match == null || !match.isSure) {
@@ -147,8 +191,111 @@ class CallFlow {
     await _ask(_fromMatch(other, match), stop, mayChange: false);
   }
 
-  Future<_Target?> _findTarget(String spoken) async {
-    if (RegExp(r'^[\d+\-\s()]+$').hasMatch(spoken)) {
+  static bool _isNumber(String spoken) =>
+      RegExp(r'^[\d+\-\s()]+$').hasMatch(spoken);
+
+  Future<List<Contact>> _candidates(String spoken) async => _isNumber(spoken)
+      ? const <Contact>[]
+      : await ContactsService.instance.candidates(spoken);
+
+  /// Lets the user pick from [people]. A tap calls at once. A spoken name is
+  /// asked about first, because it can be misheard.
+  Future<void> _choose(
+      String spoken, List<Contact> people, Completer<CallStop> stop) async {
+    final pick = _pick = Completer<Contact>();
+    final shown = people.take(_mostChoices).toList();
+    var page = 0;
+    var isOff = false;
+    Timer? timer;
+    final timeUp = Completer<void>();
+    void update() {
+      if (stop.isCompleted || pick.isCompleted || isOff) return;
+      final first = page * _choicesPerPage;
+      pending.value = PendingCall.choose(
+        shown.skip(first).take(_choicesPerPage).toList(),
+        hasMore: first + _choicesPerPage < shown.length,
+      );
+    }
+
+    void startTimer() {
+      timer?.cancel();
+      timer = Timer(ReplyWindow.tick * _pickTicks, () {
+        if (!timeUp.isCompleted) timeUp.complete();
+      });
+    }
+
+    _showMore = () {
+      if ((page + 1) * _choicesPerPage >= shown.length) return;
+      page++;
+      update();
+      if (timer != null) startTimer(); // Time to read the new names.
+    };
+
+    update();
+    final isOnePerson =
+        people.every((c) => ContactsService.sameName(c, people.first));
+    await Future.any([
+      () async {
+        // If it can't be spoken, the list is still there to tap.
+        await say(isOnePerson
+            ? '${people.first.name} ke ${people.length} number hain. '
+                'Kis par call karun?'
+            : '$spoken naam ke kai contacts hain. Kisko call karun?');
+        await Future<void>.delayed(ReplyWindow.tick);
+      }(),
+      stop.future,
+      pick.future,
+    ]);
+
+    var result = const WindowResult(Heard.closed);
+    if (!stop.isCompleted && !pick.isCompleted) {
+      final window = _window = ReplyWindow(
+        seconds: _questionSeconds,
+        silenceMeansYes: false,
+        onNo: () {
+          isOff = true;
+          pending.value = null;
+        },
+      );
+      result = await window.open();
+      _window = null;
+    } else {
+      unawaited(TtsService.instance.stop());
+    }
+
+    Contact? named;
+    if (!stop.isCompleted && !pick.isCompleted && !result.saidNo) {
+      if (result.heard == Heard.speech && result.isComplete) {
+        final fits = ContactsService.narrow(
+            people, ReplyWords.nameIn(result.text));
+        if (fits.length == 1) named = fits.first;
+      }
+      if (named == null) {
+        startTimer();
+        await Future.any([stop.future, pick.future, timeUp.future]);
+        timer?.cancel();
+      }
+    }
+    _showMore = null;
+
+    if (stop.isCompleted) return _sayStopped(await stop.future);
+    if (pick.isCompleted) {
+      return _place(_targetFor(await pick.future), stop);
+    }
+    if (result.saidNo) {
+      return _sayNoCall('Theek hai, call cancel kar diya.');
+    }
+    if (named == null) {
+      return _sayNoCall('Jawab nahi mila, isliye call nahi kiya.');
+    }
+    await _ask(_targetFor(named), stop, mayChange: false);
+  }
+
+  _Target _targetFor(Contact contact) => _Target(contact.name, contact.number,
+      isSure: false, question: '${contact.name} ko call karun?');
+
+  Future<_Target?> _findTarget(String spoken, List<Contact> people) async {
+    if (_isNumber(spoken)) {
       // Digits are easy to mishear, and there is no saved name to check.
       final digits = spoken.replaceAll(RegExp(r'[^\d+]'), '');
       return _Target(spoken, digits,
@@ -156,7 +303,9 @@ class CallFlow {
           question: '${digits.split('').join(' ')} par call karun?');
     }
     final match = await ContactsService.instance.find(spoken);
-    return match == null ? null : _fromMatch(spoken, match);
+    if (match != null) return _fromMatch(spoken, match);
+    // One number saved under several names that all fit.
+    return people.isEmpty ? null : _targetFor(people.first);
   }
 
   _Target _fromMatch(String spoken, ContactMatch match) => _Target(
