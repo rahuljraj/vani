@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vani/screens/home_screen.dart';
 import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
+import 'package:vani/services/fast_intent_engine.dart';
 import 'package:vani/services/tts_service.dart';
 
 import 'support/fakes.dart';
@@ -15,6 +16,7 @@ import 'support/fakes.dart';
 class _Mic implements AudioService {
   int starts = 0;
   int stops = 0;
+  void Function(String)? onWords;
   bool replyWorks = true;
   Completer<void>? replyGate;
   String heard = '';
@@ -43,6 +45,7 @@ class _Mic implements AudioService {
   @override
   Future<bool> startSttListening({
     required void Function(String text) onResult,
+    void Function(String text)? onWords,
     void Function()? onAutoStop,
     Duration listenFor = const Duration(seconds: 15),
     Duration pauseFor = const Duration(seconds: 4),
@@ -50,6 +53,7 @@ class _Mic implements AudioService {
     starts++;
     await startGate?.future;
     _onSilence = onAutoStop;
+    this.onWords = onWords;
     return true;
   }
 
@@ -108,7 +112,7 @@ void main() {
 
   testWidgets('one tap keeps listening after the finger lifts', (tester) async {
     await open(tester);
-    expect(find.text('Mic dabaiye aur boliye'), findsOneWidget);
+    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
     await tester.tap(talk);
     await wait(tester, 1000);
     expect(stop, findsOneWidget);
@@ -159,6 +163,73 @@ void main() {
     expect(phone.actions, isEmpty);
     expect(talk, findsOneWidget);
   });
+
+  testWidgets('shows the words as they are heard, then the conversation',
+      (tester) async {
+    await open(tester);
+    await tester.ensureVisible(find.text('Torch'));
+    await tester.tap(find.text('Torch'));
+    await wait(tester);
+    expect(find.text('Sun rahi hoon'), findsOneWidget);
+    expect(find.text('Jaise: "Torch jalao"'), findsOneWidget);
+    mic.onWords!('torch chalu');
+    await wait(tester);
+    expect(find.text('torch chalu'), findsOneWidget);
+    mic.heard = 'torch chalu karo';
+    mic.goQuiet();
+    await wait(tester, 2000);
+    expect(find.text('torch chalu karo'), findsOneWidget);
+    expect(find.text(tts.spoken.last), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await wait(tester);
+    expect(find.text('torch chalu karo'), findsNothing);
+    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+  });
+
+  testWidgets('going back while listening runs nothing', (tester) async {
+    await open(tester);
+    await tester.tap(talk);
+    await wait(tester);
+    mic.heard = 'torch chalu karo';
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await wait(tester, 2000);
+    expect(phone.actions, isEmpty);
+    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+  });
+
+  test('every tile suggests a command that VANI knows', () {
+    const actions = {
+      'Call': 'phone_dial',
+      'Rasta': 'maps_navigate',
+      'Gaane': 'youtube_search',
+      'Torch': 'torch_toggle',
+    };
+    for (final tile in homeTiles) {
+      expect(FastIntentEngine.tryMatch(tile.say)?.actionCode,
+          actions[tile.name], reason: tile.say);
+    }
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('every screen fits a small phone, ${brightness.name}',
+        (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      useSmallPhone(tester);
+      await open(tester);
+      expect(talk.hitTestable(), findsOneWidget);
+      await tester.tap(talk);
+      await wait(tester);
+      expect(stop.hitTestable(), findsOneWidget);
+      mic.heard = 'torch chalu karo';
+      mic.goQuiet();
+      await wait(tester, 2000);
+      await tester.tap(find.byIcon(Icons.keyboard_rounded));
+      await wait(tester);
+      expect(talk.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   group('several people fit the name', () {
     const rahuls = {
@@ -247,18 +318,18 @@ void main() {
       mic.heard = 'rahul ko call karo';
       await tester.tap(stop);
       await wait(tester, 500);
-      expect(find.text('VANI bol rahi hai...'), findsOneWidget);
+      expect(find.text('VANI bol rahi hai'), findsOneWidget);
       speech.complete();
       await wait(tester, 500);
       expect(find.textContaining('Sun rahi hoon'), findsNothing,
           reason: 'the mic is not on yet');
       micStart.complete();
       await wait(tester);
-      expect(find.text('Sun rahi hoon: naam boliye'), findsOneWidget);
+      expect(find.text('Naam boliye'), findsOneWidget);
       mic.onReply!(const MicError('error_network'));
       await wait(tester);
       expect(find.textContaining('Sun rahi hoon'), findsNothing);
-      expect(find.text('Mic band hai, naam par tap kijiye'), findsOneWidget);
+      expect(find.text('Naam par tap kijiye'), findsOneWidget);
       await tester.tap(cancel);
       await wait(tester, 1000);
     });
@@ -275,9 +346,47 @@ void main() {
         await wait(tester, 50);
         expect(find.textContaining('Sun rahi hoon'), findsNothing);
       }
-      expect(find.text('Mic band hai, naam par tap kijiye'), findsOneWidget);
+      expect(find.text('Naam par tap kijiye'), findsOneWidget);
       await tester.tap(cancel);
       await wait(tester, 1000);
+    });
+
+    testWidgets('"doosra" means the second name on the screen',
+        (tester) async {
+      await ask(tester);
+      mic.onReply!(const MicText('doosra wala', isFinal: true));
+      await wait(tester, 500);
+      expect(find.text('Call karun?'), findsOneWidget);
+      expect(find.text('Rahul Office'), findsOneWidget);
+      expect(phone.actions, isEmpty);
+      mic.onReply!(const MicText('haan', isFinal: true));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000002']);
+    });
+
+    testWidgets('after "Koi aur", "pehla" means the first new name',
+        (tester) async {
+      await ask(tester);
+      await tester.tap(more);
+      await wait(tester);
+      mic.onReply!(const MicText('pehla', isFinal: true));
+      await wait(tester, 500);
+      expect(find.text('Rahul Verma'), findsOneWidget);
+      mic.onReply!(const MicText('nahi', isFinal: true));
+      await wait(tester, 500);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('"teesra" with only two names left calls nobody',
+        (tester) async {
+      await ask(tester);
+      await tester.tap(more);
+      await wait(tester);
+      mic.onReply!(const MicText('teesra', isFinal: true));
+      await wait(tester, 500);
+      expect(find.text('Naam par tap kijiye'), findsOneWidget);
+      await wait(tester, 21000);
+      expect(phone.actions, isEmpty);
     });
 
     testWidgets('"nahi" closes the list at once', (tester) async {
@@ -352,7 +461,7 @@ void main() {
       await startCall(tester);
       expect(find.text('Raju'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
-      expect(find.text('Sun rahi hoon: rokna ho to "nahi" boliye'),
+      expect(find.text('Rokna ho to "nahi" boliye'),
           findsOneWidget);
       await wait(tester, 1000);
       expect(find.text('4'), findsOneWidget);
@@ -383,12 +492,12 @@ void main() {
       mic.onReply!(const MicError('error_no_match'));
       await wait(tester, 500);
       expect(phone.actions, isEmpty);
-      expect(find.text('Sun rahi hoon: "haan" ya "nahi" boliye'),
+      expect(find.text('"Haan" ya "nahi" boliye'),
           findsOneWidget);
       mic.onReply!(const MicError('error_network'));
       await wait(tester, 4000);
       expect(cancel, findsOneWidget);
-      expect(find.text('Mic band hai, button dabaiye'), findsOneWidget);
+      expect(find.text('Button dabaiye'), findsOneWidget);
       await tester.tap(find.text('Haan, call karo'));
       await wait(tester, 500);
       expect(phone.actions, ['call:9000000001']);
@@ -459,6 +568,11 @@ void main() {
     });
 
     Future<void> type(WidgetTester tester, String command) async {
+      final keyboard = find.byIcon(Icons.keyboard_rounded);
+      if (keyboard.evaluate().isNotEmpty) {
+        await tester.tap(keyboard);
+        await tester.pump();
+      }
       await tester.enterText(find.byType(TextField), command);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await wait(tester);
@@ -519,13 +633,20 @@ void main() {
       expect(tts.spoken, isNot(contains('Raju ko call kar rahi hoon.')));
     });
 
-    testWidgets('a typed command stops it and runs', (tester) async {
+    testWidgets('"Abhi call karo" calls without waiting', (tester) async {
       await startCall(tester);
-      await tester.enterText(find.byType(TextField), 'torch chalu karo');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await wait(tester, 1000);
+      await tester.tap(find.text('Abhi call karo'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000001']);
+    });
+
+    testWidgets('Android back stops it and returns to the tiles',
+        (tester) async {
+      await startCall(tester);
+      await tester.binding.handlePopRoute();
       await staySilent(tester);
-      expect(phone.actions, ['torch:true']);
+      expect(phone.actions, isEmpty);
+      expect(find.textContaining('Kya karna hai?'), findsOneWidget);
     });
 
     testWidgets('an unsure name waits for a tap on Haan', (tester) async {

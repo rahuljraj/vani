@@ -57,10 +57,12 @@ class AudioService {
   bool   get isListening => _stt.isListening;
 
   /// Start live Hindi STT.
-  /// [onResult] fires on every partial/final transcript.
+  /// [onResult] fires once, with the final transcript.
+  /// [onWords] fires with the words so far, to show them. They can still change.
   /// [onAutoStop] fires when STT detects end-of-speech (after 2s silence).
  Future<bool> startSttListening({
     required void Function(String text) onResult,
+    void Function(String text)? onWords,
     void Function()? onAutoStop,
     Duration listenFor = const Duration(seconds: 15),
     Duration pauseFor  = const Duration(seconds: 4),
@@ -87,6 +89,7 @@ class AudioService {
       onResult: (result) {
         _lastWords = result.recognizedWords;
         _log.d('STT partial: "$_lastWords" final=${result.finalResult}');
+        onWords?.call(_lastWords);
         if (result.finalResult) {
           _gotFinalResult = true;
           onResult(_lastWords);

@@ -36,17 +36,22 @@ enum CallMic {
 /// What the screen shows while a call is waiting.
 @immutable
 class PendingCall {
-  const PendingCall(this.name, {required this.needsYes, this.secondsLeft})
+  const PendingCall(this.name,
+      {required this.needsYes, required this.question, this.secondsLeft})
       : choices = const [],
         hasMore = false;
 
   /// A list to pick from. Nobody is called without a tap or a clear "haan".
-  const PendingCall.choose(this.choices, {required this.hasMore})
+  const PendingCall.choose(this.choices,
+      {required this.question, required this.hasMore})
       : name = '',
         needsYes = false,
         secondsLeft = null;
 
   final String name;
+
+  /// What the user must decide, in a few words.
+  final String question;
 
   /// Empty unless the user must pick someone.
   final List<Contact> choices;
@@ -78,7 +83,7 @@ class _Target {
 class CallFlow {
   CallFlow(this._call, {required this.say, required this.show});
 
-  static const _countdownSeconds = 5;
+  static const countdownSeconds = 5;
   static const _questionSeconds = 8;
 
   /// How long the buttons stay when the mic is of no use. In ticks.
@@ -223,11 +228,14 @@ class CallFlow {
     var isOff = false;
     Timer? timer;
     final timeUp = Completer<void>();
+    final isOnePerson =
+        people.every((c) => ContactsService.sameName(c, people.first));
     void update() {
       if (stop.isCompleted || pick.isCompleted || isOff) return;
       final first = page * _choicesPerPage;
       pending.value = PendingCall.choose(
         shown.skip(first).take(_choicesPerPage).toList(),
+        question: isOnePerson ? 'Kis number par?' : 'Kisko call karun?',
         hasMore: first + _choicesPerPage < shown.length,
       );
     }
@@ -248,8 +256,6 @@ class CallFlow {
 
     mic.value = CallMic.speaking;
     update();
-    final isOnePerson =
-        people.every((c) => ContactsService.sameName(c, people.first));
     await Future.any([
       () async {
         // If it can't be spoken, the list is still there to tap.
@@ -287,6 +293,12 @@ class CallFlow {
         final fits = ContactsService.narrow(
             people, ReplyWords.nameIn(result.text));
         if (fits.length == 1) named = fits.first;
+        // "Doosra" means the second name on the screen.
+        final position = ReplyWords.positionIn(result.text);
+        final onScreen = shown.skip(page * _choicesPerPage).take(_choicesPerPage);
+        if (fits.isEmpty && position != null) {
+          named = onScreen.elementAtOrNull(position - 1);
+        }
       }
       if (named == null) {
         mic.value = CallMic.tapOnly;
@@ -343,6 +355,11 @@ class CallFlow {
     void update([int? seconds]) {
       if (stop.isCompleted || isOff) return;
       pending.value = PendingCall(target.name,
+          question: target.isSure
+              ? 'Call kar rahi hoon'
+              : isRepeat
+                  ? 'Theek se sunai nahi diya. Call karun?'
+                  : 'Call karun?',
           needsYes: !target.isSure, secondsLeft: target.isSure ? seconds : null);
     }
 
@@ -368,7 +385,7 @@ class CallFlow {
     }
     if (!stop.isCompleted && !yes.isCompleted) {
       final window = _window = ReplyWindow(
-        seconds: target.isSure ? _countdownSeconds : _questionSeconds,
+        seconds: target.isSure ? countdownSeconds : _questionSeconds,
         silenceMeansYes: target.isSure,
         inHindi: isRepeat,
         onListening: () => mic.value = CallMic.listening,

@@ -1,6 +1,7 @@
 // lib/app.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'core/constants.dart';
 import 'screens/splash_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -28,6 +29,12 @@ class VaniApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
         useMaterial3: true,
+      ),
+
+      // White status icons on the dark pages. The main screen sets its own.
+      builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: child!,
       ),
 
       initialRoute: '/splash',
