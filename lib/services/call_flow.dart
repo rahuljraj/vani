@@ -20,6 +20,19 @@ import 'tts_service.dart';
 /// Why a waiting call was stopped from outside.
 enum CallStop { cancelButton, leftApp, newCommand }
 
+/// What VANI is doing while a call is waiting, so the user knows when to talk.
+enum CallMic {
+  /// Between steps. Nothing to tell the user.
+  none,
+  speaking,
+
+  /// The mic is on.
+  listening,
+
+  /// The mic is off, but the buttons still work.
+  tapOnly,
+}
+
 /// What the screen shows while a call is waiting.
 @immutable
 class PendingCall {
@@ -87,6 +100,7 @@ class CallFlow {
   final void Function(String line) show;
 
   final pending = ValueNotifier<PendingCall?>(null);
+  final mic = ValueNotifier<CallMic>(CallMic.none);
 
   /// The contacts permission question covers the app. That isn't leaving it.
   bool _findingContact = false;
@@ -145,6 +159,7 @@ class CallFlow {
       await _run(spoken, stop);
     } finally {
       pending.value = null;
+      mic.value = CallMic.none;
       _stop = null;
       _yes = null;
       _pick = null;
@@ -231,6 +246,7 @@ class CallFlow {
       if (timer != null) startTimer(); // Time to read the new names.
     };
 
+    mic.value = CallMic.speaking;
     update();
     final isOnePerson =
         people.every((c) => ContactsService.sameName(c, people.first));
@@ -252,12 +268,14 @@ class CallFlow {
       final window = _window = ReplyWindow(
         seconds: _questionSeconds,
         silenceMeansYes: false,
+        onListening: () => mic.value = CallMic.listening,
         onNo: () {
           isOff = true;
           pending.value = null;
         },
       );
       result = await window.open();
+      mic.value = CallMic.none;
       _window = null;
     } else {
       unawaited(TtsService.instance.stop());
@@ -271,6 +289,7 @@ class CallFlow {
         if (fits.length == 1) named = fits.first;
       }
       if (named == null) {
+        mic.value = CallMic.tapOnly;
         startTimer();
         await Future.any([stop.future, pick.future, timeUp.future]);
         timer?.cancel();
@@ -327,6 +346,7 @@ class CallFlow {
           needsYes: !target.isSure, secondsLeft: target.isSure ? seconds : null);
     }
 
+    mic.value = CallMic.speaking;
     update();
     var wasSaid = true;
     await Future.any([
@@ -351,6 +371,7 @@ class CallFlow {
         seconds: target.isSure ? _countdownSeconds : _questionSeconds,
         silenceMeansYes: target.isSure,
         inHindi: isRepeat,
+        onListening: () => mic.value = CallMic.listening,
         onSecondsLeft: update,
         // The call is off. Take the countdown away while the user finishes.
         onNo: () {
@@ -359,10 +380,12 @@ class CallFlow {
         },
       );
       result = await window.open();
+      mic.value = CallMic.none;
       _window = null;
 
       // Noise, chatter or a mic problem: the buttons still work for a while.
       if (!target.isSure && _isUnclear(result)) {
+        mic.value = CallMic.tapOnly;
         final timeUp = Completer<void>();
         final timer = Timer(ReplyWindow.tick * _tapTicks, timeUp.complete);
         await Future.any([stop.future, yes.future, timeUp.future]);

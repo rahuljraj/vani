@@ -46,6 +46,7 @@ class ReplyWindow {
     required int seconds,
     required this.silenceMeansYes,
     this.inHindi = false,
+    this.onListening,
     this.onSecondsLeft,
     this.onNo,
   })
@@ -58,6 +59,9 @@ class ReplyWindow {
   /// don't match the contacts. Falls back to Indian English if the phone can't
   /// do Hindi, which is common without internet.
   final bool inHindi;
+
+  /// The mic is really on now. Can be called more than once.
+  final void Function()? onListening;
 
   final void Function(int seconds)? onSecondsLeft;
 
@@ -144,9 +148,8 @@ class ReplyWindow {
         if (session == _session && _sessionOpen) _onEvent(event);
       },
     );
-    if (!started && session == _session) {
-      _finish(const WindowResult(Heard.failed));
-    }
+    if (session != _session || _result.isCompleted) return;
+    started ? onListening?.call() : _finish(const WindowResult(Heard.failed));
   }
 
   void _onEvent(MicEvent event) {

@@ -632,6 +632,59 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  // ── Is VANI listening? ──────────────────────────
+  // The mic button is hidden while a call waits, so this shows when to talk.
+  Widget _buildCallMic({required String say, required String tap}) {
+    return ValueListenableBuilder<CallMic>(
+      valueListenable: _router.calls.mic,
+      builder: (_, mic, __) {
+        final isOn = mic == CallMic.listening;
+        final (icon, text) = switch (mic) {
+          CallMic.none => (null, ''),
+          CallMic.speaking => (Icons.volume_up_rounded, 'VANI bol rahi hai...'),
+          CallMic.listening => (Icons.mic_rounded, 'Sun rahi hoon: $say'),
+          CallMic.tapOnly => (Icons.mic_off_rounded, tap),
+        };
+        // Always the same height, so the buttons below never move.
+        return SizedBox(
+          height: 60,
+          child: icon == null
+              ? null
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(children: [
+                    ScaleTransition(
+                      scale: isOn ? _pulseAnim : kAlwaysCompleteAnimation,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isOn
+                              ? VaniColors.listening
+                              : VaniColors.surfaceLight,
+                        ),
+                        child: Icon(icon, color: VaniColors.primary, size: 26),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      text,
+                      style: TextStyle(
+                        color: isOn
+                            ? VaniColors.primary
+                            : const Color(0xFFBBBBBB),
+                        fontSize: 18,
+                        fontWeight: isOn ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                  ]),
+                ),
+        );
+      },
+    );
+  }
+
   // ── Waiting call ────────────────────────────────
   // Takes the mic's place, so a tap there cancels the call.
   Widget _buildPendingCall(PendingCall call) {
@@ -660,7 +713,10 @@ class _HomeScreenState extends State<HomeScreen>
               style: const TextStyle(
                 color: VaniColors.textSecondary, fontSize: 32),
             ),
-          const SizedBox(height: 8),
+          _buildCallMic(
+            say: call.needsYes ? '"haan" ya "nahi" boliye' : 'rokna ho to "nahi" boliye',
+            tap: 'Mic band hai, button dabaiye',
+          ),
           if (call.needsYes) ...[
             SizedBox(
               width: double.infinity,
@@ -758,6 +814,10 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
               ),
+            ),
+            _buildCallMic(
+              say: 'naam boliye',
+              tap: 'Mic band hai, naam par tap kijiye',
             ),
             SizedBox(
               height: 72,
@@ -872,7 +932,7 @@ class _HomeScreenState extends State<HomeScreen>
         color:    _state == VaniState.listening
           ? VaniColors.listening
           : VaniColors.textSecondary,
-        fontSize: 13,
+        fontSize: _state == VaniState.listening ? 20 : 13,
       ),
     );
   }
