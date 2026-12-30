@@ -16,6 +16,16 @@ class Contact {
   const Contact(this.name, this.number);
 }
 
+/// A contact that fits a spoken name.
+class ContactMatch {
+  const ContactMatch(this.contact, {required this.isSure});
+  final Contact contact;
+
+  /// True only for the exact saved name, or whole words of a single contact's
+  /// name, with one number behind it. Otherwise ask before calling.
+  final bool isSure;
+}
+
 class ContactsService {
   static ContactsService? _instance;
   static ContactsService get instance => _instance ??= ContactsService._();
@@ -92,20 +102,84 @@ class ContactsService {
     }
   }
 
+  /// Reads the contacts again next time. They may have changed.
+  void refresh() => _loaded = false;
+
   /// Best match for a spoken name → phone number, or null if no good match.
-  Future<String?> resolveNumber(String spokenName) async {
+  Future<String?> resolveNumber(String spokenName) async =>
+      (await find(spokenName))?.contact.number;
+
+  /// True if both are the same number, with or without the country code.
+  static bool sameNumber(String a, String b) => _digits(a) == _digits(b);
+
+  static String _digits(String number) {
+    final d = number.replaceAll(RegExp(r'[^0-9]'), '');
+    return d.length > 10 ? d.substring(d.length - 10) : d;
+  }
+
+  static ContactMatch _match(List<Contact> rows, {required bool nameIsClear}) =>
+      ContactMatch(rows.first,
+          isSure: nameIsClear &&
+              rows.every((c) => sameNumber(c.number, rows.first.number)));
+
+  /// True if [spoken] is one or more whole words of [name]: "raju" fits
+  /// "Raju Sharma", but "ram" doesn't fit "Ramesh".
+  static bool _isWholeWords(String spoken, String name) {
+    String words(String s) =>
+        ' ${s.toLowerCase().trim().split(RegExp(r'[\s._\-]+')).join(' ')} ';
+    return words(name).contains(words(spoken));
+  }
+
+  /// Everyone [spokenName] could mean, one row per number, best fit first. For
+  /// the user to choose from, so it is wider than [find]. Never call the first.
+  Future<List<Contact>> candidates(String spokenName) async {
+    if (!await ensureLoaded()) return const [];
+    final q = spokenName.toLowerCase().trim();
+    final qn = _norm(q);
+    if (qn.isEmpty) return const [];
+
+    var hits = _contacts.where((c) => _norm(c.name) == qn).toList();
+    if (hits.isEmpty) {
+      hits = _contacts.where((c) => _norm(c.name).contains(qn)).toList();
+      int rank(Contact c) => _isWholeWords(q, c.name) ? 0 : 1;
+      hits.sort((a, b) {
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank != 0
+            ? byRank
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    }
+    final seen = <String>{};
+    return hits.where((c) => seen.add(_digits(c.number))).toList();
+  }
+
+  /// The people in [from] that [spoken] fits: the full name if there is one,
+  /// otherwise whole words of it, such as a surname.
+  static List<Contact> narrow(List<Contact> from, String spoken) {
+    final full = _norm(spoken);
+    if (full.isEmpty) return const [];
+    final exact = from.where((c) => _norm(c.name) == full).toList();
+    return exact.isNotEmpty
+        ? exact
+        : from.where((c) => _isWholeWords(spoken, c.name)).toList();
+  }
+
+  /// True if both are saved under the same name.
+  static bool sameName(Contact a, Contact b) => _norm(a.name) == _norm(b.name);
+
+  /// Best match for a spoken name, or null if no good match.
+  Future<ContactMatch?> find(String spokenName) async {
     if (!await ensureLoaded() || _contacts.isEmpty) return null;
     final q = spokenName.toLowerCase().trim();
     final qn = _norm(q);
+    // An empty name would be "part of" every contact.
+    if (qn.isEmpty) return null;
 
    // Stage 1: normalized exact — "mummy ji" → "Mummyji", "mummy" → "Mummy".
-    // Exact is unambiguous by definition: if two rows normalize identically
-    // they are the same saved name, so the first is as good as any.
-    for (final c in _contacts) {
-      if (_norm(c.name) == qn) {
-        _log.d('📇 exact: "$q" → ${c.name}');
-        return c.number;
-      }
+    final exact = _contacts.where((c) => _norm(c.name) == qn).toList();
+    if (exact.isNotEmpty) {
+      _log.d('📇 exact: "$q" → ${exact.first.name}');
+      return _match(exact, nameIsClear: true);
     }
 
     // Stages 2 & 3: substring — "raju" → "Raju Bhaisa".
@@ -125,7 +199,8 @@ class ContactsService {
     final subNames = subHits.map((c) => _norm(c.name)).toSet();
     if (subNames.length == 1) {
       _log.d('📇 substring: "$q" → ${subHits.first.name}');
-      return subHits.first.number;
+      return _match(subHits,
+          nameIsClear: _isWholeWords(q, subHits.first.name));
     }
     if (subNames.length > 1) {
       _log.w('📇 substring ambiguous for "$q": '
@@ -159,7 +234,7 @@ class ContactsService {
         '(${bestScore.toStringAsFixed(2)}, margin ${margin.toStringAsFixed(2)})');
     if (best != null && bestScore >= _fuzzyThreshold && margin >= _fuzzyMargin) {
       _log.d('📇 fuzzy commit: "$q" → ${best.name}');
-      return best.number;
+      return ContactMatch(best, isSure: false);
     }
     _log.w('📇 no confident match for "$q" '
         '(top ${bestScore.toStringAsFixed(2)}, '

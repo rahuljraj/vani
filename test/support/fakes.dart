@@ -9,7 +9,6 @@ import 'package:vani/services/actions/maps_action.dart';
 import 'package:vani/services/actions/whatsapp_action.dart';
 import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
-import 'package:vani/services/confirmation_service.dart';
 import 'package:vani/services/contacts_service.dart';
 import 'package:vani/services/tts_service.dart';
 
@@ -21,45 +20,68 @@ final _unexpected = <String>[];
 /// Remembers what VANI said instead of speaking it.
 class FakeTts implements TtsService {
   final spoken = <String>[];
+  bool works = true;
+
+  /// Holds back the end of every line until it completes.
+  Completer<void>? gate;
 
   @override
   bool get isSpeaking => false;
   @override
   Future<void> initialize() async {}
   @override
-  Future<void> speak(String text) async => spoken.add(text);
+  Future<bool> speak(String text) async {
+    spoken.add(text);
+    await gate?.future;
+    return works;
+  }
   @override
   Future<void> stop() async {}
   @override
   Future<void> dispose() async {}
 }
 
-/// Answers each listen with the next line of [replies]. '' means the user
-/// stayed silent. With [available] false, the mic never starts.
+/// A reply for [FakeAudio]: a loud sound without words, as in a cafe.
+const noise = '<noise>';
+
+/// Answers each question about a call with the next line of [replies]. ''
+/// means the user stayed silent. With [available] false, the mic never starts.
 class FakeAudio implements AudioService {
   FakeAudio([List<String> replies = const []]) : replies = [...replies];
 
   final List<String> replies;
   bool available = true;
-  int listens = 0;
+  String? _reply;
 
   @override
-  Future<bool> startSttListening({
-    required void Function(String text) onResult,
-    void Function()? onAutoStop,
-    Duration listenFor = const Duration(seconds: 15),
-    Duration pauseFor = const Duration(seconds: 4),
+  Future<bool> listenForReply({
+    required Duration listenFor,
+    required String localeId,
+    required void Function(MicEvent event) onEvent,
   }) async {
-    listens++;
     if (!available) return false;
-    if (replies.isEmpty) {
+    if (_reply == null && replies.isEmpty) {
       _unexpected.add('listened more times than the test expected');
       return false;
     }
-    final reply = replies.removeAt(0);
-    scheduleMicrotask(() => reply.isEmpty ? onAutoStop?.call() : onResult(reply));
+    final reply = _reply ??= replies.removeAt(0);
+    if (reply == noise) {
+      Timer(listenFor, () => onEvent(const MicError('error_no_match')));
+    } else if (reply.isEmpty) {
+      // Silence, on a mic that works.
+      Timer(listenFor, () {
+        onEvent(const MicLevel(-2));
+        onEvent(const MicLevel(1));
+        onEvent(const MicError('error_speech_timeout'));
+      });
+    } else {
+      scheduleMicrotask(() => onEvent(MicText(reply, isFinal: true)));
+    }
     return true;
   }
+
+  @override
+  Future<void> stopListeningForReply() async => _reply = null;
 
   @override
   Future<String> stopSttListening() async => '';
@@ -74,8 +96,10 @@ class FakeCall extends CallAction {
   bool succeeds = true;
 
   @override
-  Future<bool> dial(String contactOrNumber) async {
-    dialled.add(contactOrNumber);
+  Future<bool> dialNumber(String number,
+      {required bool Function() stillWanted}) async {
+    if (!stillWanted()) return false;
+    dialled.add(number);
     return succeeds;
   }
 }
@@ -125,6 +149,18 @@ class FakePhone {
   /// Contact name to number.
   final Map<String, String> contacts;
 
+  /// Holds back the list of contacts until it completes.
+  Completer<void>? contactsGate;
+
+  /// Holds back the list of apps until it completes.
+  Completer<void>? appsGate;
+
+  /// Holds back every answer about permissions until it completes.
+  Completer<void>? permissionGate;
+
+  /// True after a tap on the Quick Settings tile.
+  bool autoListen = false;
+
   /// Every action the app asked Android to do.
   final actions = <String>[];
 
@@ -139,6 +175,7 @@ class FakePhone {
     messenger.setMockMethodCallHandler(_app, _handle);
     // 1 means granted.
     messenger.setMockMethodCallHandler(_permissions, (call) async {
+      await permissionGate?.future;
       if (call.method == 'requestPermissions') {
         return {for (final p in call.arguments as List) p as int: 1};
       }
@@ -150,7 +187,6 @@ class FakePhone {
     });
     AppRegistry.instanceForTest = null;
     ContactsService.instanceForTest = null;
-    ConfirmationService.instanceForTest = null;
     await AppRegistry.instance.loadInstalledApps();
 
     _unexpected.clear();
@@ -160,7 +196,6 @@ class FakePhone {
       messenger.setMockMethodCallHandler(_permissions, null);
       AppRegistry.instanceForTest = null;
       ContactsService.instanceForTest = null;
-      ConfirmationService.instanceForTest = null;
       TtsService.instanceForTest = null;
       AudioService.instanceForTest = null;
       expect(_unexpected, isEmpty);
@@ -171,11 +206,13 @@ class FakePhone {
     final args = call.arguments is Map ? call.arguments as Map : const {};
     switch (call.method) {
       case 'getInstalledApps':
+        await appsGate?.future;
         return [
           for (final a in apps.entries)
             {'packageName': a.key, 'displayName': a.value, 'hasLaunchIntent': true},
         ];
       case 'getContacts':
+        await contactsGate?.future;
         return [
           for (final c in contacts.entries) {'name': c.key, 'number': c.value},
         ];
@@ -189,7 +226,9 @@ class FakePhone {
         actions.add('url:${args['package']}:${args['url']}');
         return apps.containsKey(args['package']);
       case 'consumeAutoListen':
-        return false;
+        final pending = autoListen;
+        autoListen = false;
+        return pending;
       case 'setTorch':
         actions.add('torch:${args['on']}');
         return true;

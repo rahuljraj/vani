@@ -41,7 +41,7 @@ class VaniStrings {
   static const tagline       = 'Your phone. Your voice. Your AI.';
   static const wakeWord      = 'Hey VANI';
   static const tapToSpeak    = 'Mic dabaiye aur boliye';
-  static const listening     = 'Listening...';
+  static const listening     = 'Sun rahi hoon...';
   static const thinking      = 'Samajh raha hoon...';
   static const speaking      = 'Bol raha hoon...';
   static const modelLoading  = 'AI load ho rahi hai...';

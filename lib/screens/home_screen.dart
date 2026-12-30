@@ -11,6 +11,8 @@ import '../services/actions/action_router.dart';
 import '../models/vani_intent.dart';
 import '../services/app_deep_links.dart';
 import '../services/app_registry.dart';
+import '../services/call_flow.dart';
+import '../services/contacts_service.dart';
 
 enum VaniState { idle, listening, thinking, speaking, error }
 
@@ -33,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen>
   bool      _modelReady       = false;
   bool      _autoListened     = false;   // QS tile launch started the mic
   bool      _micBusy          = false;   // the mic is starting or stopping
-  bool      _placingCall      = false;
+  int       _command          = 0;       // goes up when a command is replaced
   bool      _modelError       = false;
   String    _modelErrorReason = '';
   bool      _isDownloading    = false;
@@ -58,7 +60,13 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Warm tile-tap: app resumes with the native flag already set.
-    if (state == AppLifecycleState.resumed) _checkAutoListen();
+    if (state == AppLifecycleState.resumed) {
+      ContactsService.instance.refresh();
+      _checkAutoListen();
+    } else {
+      if (_state == VaniState.thinking) _dropCommand();
+      _router.calls.leftApp(state);
+    }
   }
 
   /// Opened via the Quick Settings tile → jump straight to listening.
@@ -66,7 +74,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _checkAutoListen() async {
     final pending = await PermissionService.instance.consumeAutoListen();
     if (!pending || !mounted) return;
-    if (_state == VaniState.listening || _state == VaniState.thinking) return;
+    if (_state == VaniState.listening) return;
     _autoListened = true;                // suppress the model-ready greeting
     _startListening();                   // mic on now — no wait for Gemma
   }
@@ -187,12 +195,23 @@ class _HomeScreenState extends State<HomeScreen>
     await _initModel();
   }
 
+  /// The command being worked out must not act any more.
+  void _dropCommand() {
+    _command++;
+    if (mounted && _state != VaniState.listening) {
+      setState(() => _state = VaniState.idle);
+    }
+  }
+
+  /// Something new starts: nothing from before may still place a call.
+  Future<void> _stopCurrent() async {
+    _dropCommand();
+    await _router.calls.cancel(CallStop.newCommand);
+  }
+
   // ── Recording ───────────────────────────────────
   /// One tap starts listening. A second tap, or silence, ends it.
   void _onMicTap() {
-    // While VANI is about to call someone it listens for "nahi" itself.
-    // Taking the mic away then would count as silence and place the call.
-    if (_placingCall) return;
     if (_state == VaniState.listening) {
       _stopAndProcess();
     } else {
@@ -211,11 +230,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _listen() async {
-  if (_state == VaniState.thinking) return;
     // Intentionally NOT gated on _modelReady: STT (online) + FastIntentEngine
   // handle ~90% of commands with no model. An unmatched command returns a
   // spoken "ye main abhi nahi kar sakti" from IntentService.process() and is
   // written to MissLog — no crash, no hang, no dead end for the user.
+  await _stopCurrent();
   await TtsService.instance.stop();
 
   final ok = await AudioService.instance.startSttListening(
@@ -261,6 +280,10 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> processText(String text) async {
     if (text.trim().isEmpty) return;
     _textCtrl.clear();
+    final command = ++_command;
+    bool isCurrent() => mounted && command == _command;
+    await _router.calls.cancel(CallStop.newCommand);
+    if (!isCurrent()) return;
 
     setState(() {
       _state         = VaniState.thinking;
@@ -273,9 +296,10 @@ class _HomeScreenState extends State<HomeScreen>
     // before any intent that resolves an app name.
     await AppRegistry.instance.ensureLoaded();
 
+    if (!isCurrent()) return;
     final intent = await IntentService.instance.process(text);
 
-    if (!mounted) return;
+    if (!isCurrent()) return;
 
     // VANI needs the user to pick an app → show buttons, don't act yet.
     if (intent.actionCode == 'disambiguate') {
@@ -290,22 +314,18 @@ class _HomeScreenState extends State<HomeScreen>
 
     setState(() {
       _state    = VaniState.speaking;
-      _response = intent.speakText;
+      // For a call, wait for the saved name. The heard one may be wrong.
+      _response = intent.actionCode == 'phone_dial' ? '' : intent.speakText;
     });
      
      _router.onStatus = (text) {
       if (mounted) setState(() => _response = text);
     };
 
-    _placingCall = intent.actionCode == 'phone_dial';
-    try {
-      await _router.execute(intent);
-    } finally {
-      _placingCall = false;
-    }
+    await _router.execute(intent);
 
     // The user may have started a new command meanwhile. Leave that alone.
-    if (mounted && _state == VaniState.speaking) {
+    if (isCurrent() && _state == VaniState.speaking) {
       setState(() => _state = VaniState.idle);
     }
   }
@@ -411,6 +431,7 @@ class _HomeScreenState extends State<HomeScreen>
  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _router.calls.leftApp(AppLifecycleState.detached);
     _pulseCtrl.dispose();
     _glowCtrl.dispose();
     _textCtrl.dispose();
@@ -422,17 +443,34 @@ class _HomeScreenState extends State<HomeScreen>
     return Scaffold(
       backgroundColor: VaniColors.background,
       body: SafeArea(
-        child: Column(
+        child: ValueListenableBuilder<PendingCall?>(
+          valueListenable: _router.calls.pending,
+          builder: (_, call, __) => Column(
           children: [
             _buildTopBar(),
-            const Spacer(),
-            _buildTranscript(),
-            _buildResponse(),
-             _buildChoices(),
-            const Spacer(),
-            _buildMicButton(),
-            const SizedBox(height: 12),
-            _buildStatusText(),
+            if (call != null && call.choices.isNotEmpty)
+              Expanded(child: _buildCallChoices(call))
+            else ...[
+              // Long text scrolls, so it never pushes Cancel off the screen.
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(children: [
+                      _buildTranscript(),
+                      _buildResponse(),
+                      _buildChoices(),
+                    ]),
+                  ),
+                ),
+              ),
+              if (call != null)
+                _buildPendingCall(call)
+              else ...[
+                _buildMicButton(),
+                const SizedBox(height: 12),
+                _buildStatusText(),
+              ],
+            ],
             if (_modelError) ...[
               const SizedBox(height: 8),
               if (_modelErrorReason.isNotEmpty)
@@ -481,6 +519,7 @@ class _HomeScreenState extends State<HomeScreen>
             const SizedBox(height: 24),
           ],
         ),
+        ),
       ),
     );
   }
@@ -527,7 +566,10 @@ class _HomeScreenState extends State<HomeScreen>
 
           // Apps button
           GestureDetector(
-            onTap: () => Navigator.pushNamed(context, '/apps'),
+            onTap: () {
+              _stopCurrent();   // Cancel must never be hidden behind a page
+              Navigator.pushNamed(context, '/apps');
+            },
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
@@ -588,6 +630,240 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
     );
+  }
+
+  // ── Is VANI listening? ──────────────────────────
+  // The mic button is hidden while a call waits, so this shows when to talk.
+  Widget _buildCallMic({required String say, required String tap}) {
+    return ValueListenableBuilder<CallMic>(
+      valueListenable: _router.calls.mic,
+      builder: (_, mic, __) {
+        final isOn = mic == CallMic.listening;
+        final (icon, text) = switch (mic) {
+          CallMic.none => (null, ''),
+          CallMic.speaking => (Icons.volume_up_rounded, 'VANI bol rahi hai...'),
+          CallMic.listening => (Icons.mic_rounded, 'Sun rahi hoon: $say'),
+          CallMic.tapOnly => (Icons.mic_off_rounded, tap),
+        };
+        // Always the same height, so the buttons below never move.
+        return SizedBox(
+          height: 60,
+          child: icon == null
+              ? null
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(children: [
+                    ScaleTransition(
+                      scale: isOn ? _pulseAnim : kAlwaysCompleteAnimation,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isOn
+                              ? VaniColors.listening
+                              : VaniColors.surfaceLight,
+                        ),
+                        child: Icon(icon, color: VaniColors.primary, size: 26),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      text,
+                      style: TextStyle(
+                        color: isOn
+                            ? VaniColors.primary
+                            : const Color(0xFFBBBBBB),
+                        fontSize: 18,
+                        fontWeight: isOn ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                  ]),
+                ),
+        );
+      },
+    );
+  }
+
+  // ── Waiting call ────────────────────────────────
+  // Takes the mic's place, so a tap there cancels the call.
+  Widget _buildPendingCall(PendingCall call) {
+    final seconds = call.secondsLeft;
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    const big = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        children: [
+          Text(
+            call.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color:      VaniColors.primary,
+              fontSize:   26,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (!call.needsYes)
+            Text(
+              seconds == null ? '' : '$seconds',
+              style: const TextStyle(
+                color: VaniColors.textSecondary, fontSize: 32),
+            ),
+          _buildCallMic(
+            say: call.needsYes ? '"haan" ya "nahi" boliye' : 'rokna ho to "nahi" boliye',
+            tap: 'Mic band hai, button dabaiye',
+          ),
+          if (call.needsYes) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 64,
+              child: ElevatedButton(
+                onPressed: _router.calls.confirm,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: VaniColors.speaking,
+                  foregroundColor: VaniColors.background,
+                  shape: shape,
+                ),
+                child: const Text('Haan, call karo', style: big),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          SizedBox(
+            width: double.infinity,
+            height: 72,
+            child: ElevatedButton(
+              onPressed: () => _router.calls.cancel(CallStop.cancelButton),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: VaniColors.listening,
+                foregroundColor: Colors.white,
+                shape: shape,
+              ),
+              child: const Text('Cancel', style: big),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Several people fit the name ─────────────────
+  // The question and names scroll if they have to. The buttons never do.
+  Widget _buildCallChoices(PendingCall call) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    const label = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _buildResponse(),
+                    const SizedBox(height: 16),
+                    for (final contact in call.choices) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () => _router.calls.pick(contact),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: VaniColors.surfaceLight,
+                            foregroundColor: VaniColors.primary,
+                            minimumSize: const Size.fromHeight(68),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 8),
+                            shape: shape,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      contact.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Number ka end: ${_lastDigits(contact.number)}',
+                                      style: const TextStyle(
+                                        color: Color(0xFFBBBBBB), fontSize: 16),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.call_rounded,
+                                  color: VaniColors.speaking, size: 28),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            _buildCallMic(
+              say: 'naam boliye',
+              tap: 'Mic band hai, naam par tap kijiye',
+            ),
+            SizedBox(
+              height: 72,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (call.hasMore) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _router.calls.showMore,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: VaniColors.primary,
+                          side: const BorderSide(
+                            color: VaniColors.textSecondary),
+                          shape: shape,
+                        ),
+                        child: const FittedBox(
+                            child: Text('Koi aur', style: label)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () =>
+                          _router.calls.cancel(CallStop.cancelButton),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: VaniColors.listening,
+                        foregroundColor: Colors.white,
+                        shape: shape,
+                      ),
+                      child: const FittedBox(
+                          child: Text('Cancel', style: label)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+    );
+  }
+
+  static String _lastDigits(String number) {
+    final digits = number.replaceAll(RegExp(r'\D'), '');
+    return digits.length > 4 ? digits.substring(digits.length - 4) : digits;
   }
 
   // ── Mic Button ──────────────────────────────────
@@ -656,7 +932,7 @@ class _HomeScreenState extends State<HomeScreen>
         color:    _state == VaniState.listening
           ? VaniColors.listening
           : VaniColors.textSecondary,
-        fontSize: 13,
+        fontSize: _state == VaniState.listening ? 20 : 13,
       ),
     );
   }

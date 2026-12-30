@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vani/screens/home_screen.dart';
+import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
 import 'package:vani/services/tts_service.dart';
 
@@ -14,11 +15,30 @@ import 'support/fakes.dart';
 class _Mic implements AudioService {
   int starts = 0;
   int stops = 0;
+  bool replyWorks = true;
+  Completer<void>? replyGate;
   String heard = '';
   Completer<void>? startGate;
   void Function()? _onSilence;
 
   void goQuiet() => _onSilence?.call();
+
+  /// Set while VANI waits for an answer about a call.
+  void Function(MicEvent)? onReply;
+
+  @override
+  Future<bool> listenForReply({
+    required Duration listenFor,
+    required String localeId,
+    required void Function(MicEvent event) onEvent,
+  }) async {
+    onReply = onEvent;
+    await replyGate?.future;
+    return replyWorks;
+  }
+
+  @override
+  Future<void> stopListeningForReply() async => onReply = null;
 
   @override
   Future<bool> startSttListening({
@@ -54,12 +74,16 @@ void main() {
   late FakeTts tts;
   late _Mic mic;
 
-  Future<void> open(WidgetTester tester) async {
-    phone = FakePhone(contacts: const {'Raju': '9000000001'});
+  Future<void> open(WidgetTester tester,
+      {Map<String, String> contacts = const {'Raju': '9000000001'}}) async {
+    phone = FakePhone(contacts: contacts);
     await phone.install();
     TtsService.instanceForTest = tts = FakeTts();
     AudioService.instanceForTest = mic = _Mic();
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(MaterialApp(
+      home: const HomeScreen(),
+      routes: {'/apps': (_) => const Scaffold(body: Text('all apps'))},
+    ));
     await tester.pump();
   }
 
@@ -68,6 +92,15 @@ void main() {
     for (var i = 0; i < ms; i += 50) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+  }
+
+  /// A small phone with Android's largest text.
+  void useSmallPhone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
   final talk = find.byIcon(Icons.mic_rounded);
@@ -127,25 +160,380 @@ void main() {
     expect(talk, findsOneWidget);
   });
 
-  testWidgets('a tap does not take the mic away while a call is pending',
-      (tester) async {
-    await open(tester);
-    await tester.tap(talk);
-    await wait(tester);
-    mic.heard = 'raju ko call karo';
-    await tester.tap(stop);
-    await wait(tester, 1000);
-    expect(tts.spoken, ['raju ko call kar raha hoon.']);
-    expect(mic.starts, 2, reason: 'VANI is listening for "nahi"');
+  group('several people fit the name', () {
+    const rahuls = {
+      'Sri Rahulan': '9000000006',
+      'Rahul Verma': '9000000004',
+      'Rahul Das': '9000000001',
+      'Rahul Sharma': '9000000003',
+      'Rahul Office': '9000000002',
+    };
+    final cancel = find.text('Cancel');
+    final more = find.text('Koi aur');
 
-    await tester.tap(talk);
-    await wait(tester);
-    expect(mic.starts, 2);
+    Future<void> ask(WidgetTester tester) async {
+      await open(tester, contacts: rahuls);
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = 'rahul ko call karo';
+      await tester.tap(stop);
+      await wait(tester, 1000);
+    }
 
-    // VANI still hears the answer.
-    mic.heard = 'haan';
-    mic.goQuiet();
-    await wait(tester, 2000);
-    expect(phone.actions, ['call:9000000001']);
+    testWidgets('shows three, and a tap calls that number', (tester) async {
+      await ask(tester);
+      expect(find.text('Rahul Das'), findsOneWidget);
+      expect(find.text('Rahul Sharma'), findsOneWidget);
+      expect(find.text('Rahul Verma'), findsNothing);
+      expect(find.text('Number ka end: 0003'), findsOneWidget);
+      await tester.tap(find.text('Rahul Sharma'));
+      await wait(tester, 1000);
+      expect(phone.actions, ['call:9000000003']);
+      expect(cancel, findsNothing);
+      expect(talk, findsOneWidget);
+    });
+
+    testWidgets('"Koi aur" shows the rest, best fit first', (tester) async {
+      await ask(tester);
+      await tester.tap(more);
+      await wait(tester);
+      expect(find.text('Rahul Das'), findsNothing);
+      expect(tester.getTopLeft(find.text('Rahul Verma')).dy,
+          lessThan(tester.getTopLeft(find.text('Sri Rahulan')).dy));
+      expect(more, findsNothing);
+      await tester.tap(find.text('Rahul Verma'));
+      await wait(tester, 1000);
+      expect(phone.actions, ['call:9000000004']);
+    });
+
+    testWidgets('stays long enough to read, then goes without calling',
+        (tester) async {
+      await ask(tester);
+      mic.onReply!(const MicError('error_network'));
+      await wait(tester, 15000);
+      await tester.tap(more);
+      await wait(tester, 15000);
+      expect(cancel, findsOneWidget, reason: 'new names, new time');
+      await wait(tester, 10000);
+      expect(cancel, findsNothing);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('Cancel, also right after a tap on a name, calls nobody',
+        (tester) async {
+      await ask(tester);
+      await tester.tap(cancel);
+      await wait(tester, 1000);
+      expect(cancel, findsNothing);
+      expect(tts.spoken.last, 'Theek hai, call cancel kar diya.');
+
+      await ask(tester);
+      phone.permissionGate = Completer();
+      await tester.tap(find.text('Rahul Das'));
+      await wait(tester);
+      await tester.tap(cancel);
+      phone.permissionGate!.complete();
+      await wait(tester, 1000);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('says when it is listening, and when it is not',
+        (tester) async {
+      await open(tester, contacts: rahuls);
+      final speech = tts.gate = Completer();
+      final micStart = mic.replyGate = Completer();
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = 'rahul ko call karo';
+      await tester.tap(stop);
+      await wait(tester, 500);
+      expect(find.text('VANI bol rahi hai...'), findsOneWidget);
+      speech.complete();
+      await wait(tester, 500);
+      expect(find.textContaining('Sun rahi hoon'), findsNothing,
+          reason: 'the mic is not on yet');
+      micStart.complete();
+      await wait(tester);
+      expect(find.text('Sun rahi hoon: naam boliye'), findsOneWidget);
+      mic.onReply!(const MicError('error_network'));
+      await wait(tester);
+      expect(find.textContaining('Sun rahi hoon'), findsNothing);
+      expect(find.text('Mic band hai, naam par tap kijiye'), findsOneWidget);
+      await tester.tap(cancel);
+      await wait(tester, 1000);
+    });
+
+    testWidgets('never says it is listening if the mic did not start',
+        (tester) async {
+      await open(tester, contacts: rahuls);
+      mic.replyWorks = false;
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = 'rahul ko call karo';
+      await tester.tap(stop);
+      for (var i = 0; i < 20; i++) {
+        await wait(tester, 50);
+        expect(find.textContaining('Sun rahi hoon'), findsNothing);
+      }
+      expect(find.text('Mic band hai, naam par tap kijiye'), findsOneWidget);
+      await tester.tap(cancel);
+      await wait(tester, 1000);
+    });
+
+    testWidgets('"nahi" closes the list at once', (tester) async {
+      await ask(tester);
+      mic.onReply!(const MicText('nahi', isFinal: true));
+      await wait(tester, 500);
+      expect(cancel, findsNothing);
+      expect(tts.spoken.last, 'Theek hai, call cancel kar diya.');
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('leaving the app closes the list', (tester) async {
+      await ask(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await wait(tester, 1000);
+      expect(cancel, findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await wait(tester, 1000);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('a tap works while VANI is still speaking', (tester) async {
+      await open(tester, contacts: rahuls);
+      tts.gate = Completer();
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = 'rahul ko call karo';
+      await tester.tap(stop);
+      await wait(tester, 500);
+      await tester.tap(find.text('Rahul Office'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000002']);
+      tts.gate!.complete();
+      await wait(tester, 500);
+    });
+
+    testWidgets('fits a small phone with the largest text', (tester) async {
+      useSmallPhone(tester);
+      await ask(tester);
+      expect(tester.takeException(), isNull);
+      expect(cancel.hitTestable(), findsOneWidget);
+      await tester.tap(cancel);
+      await wait(tester, 1000);
+      expect(phone.actions, isEmpty);
+    });
+  });
+
+  group('a waiting call', () {
+    final cancel = find.text('Cancel');
+
+    Future<void> startCall(WidgetTester tester, [String name = 'raju']) async {
+      await open(tester);
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = '$name ko call karo';
+      await tester.tap(stop);
+      await wait(tester, 1000);
+      expect(mic.onReply, isNotNull, reason: 'VANI is listening for "nahi"');
+    }
+
+    /// Longer than the countdown, with the user silent on a working mic.
+    Future<void> staySilent(WidgetTester tester) async {
+      for (var i = 0; i < 8; i++) {
+        mic.onReply?.call(MicLevel(i.isEven ? -2 : 1));
+        await wait(tester, 1000);
+        if (i >= 4) mic.onReply?.call(const MicError('error_speech_timeout'));
+      }
+    }
+
+    testWidgets('shows the saved name, a countdown and Cancel, then calls',
+        (tester) async {
+      await startCall(tester);
+      expect(find.text('Raju'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.text('Sun rahi hoon: rokna ho to "nahi" boliye'),
+          findsOneWidget);
+      await wait(tester, 1000);
+      expect(find.text('4'), findsOneWidget);
+      expect(cancel, findsOneWidget);
+      expect(phone.actions, isEmpty);
+      await staySilent(tester);
+      expect(phone.actions, ['call:9000000001']);
+      expect(cancel, findsNothing);
+      expect(talk, findsOneWidget);
+    });
+
+    for (final name in ['raju', 'raji']) {
+      testWidgets('"$name": Cancel can be tapped on a small phone',
+          (tester) async {
+        useSmallPhone(tester);
+        await startCall(tester, name);
+        expect(tester.takeException(), isNull);
+        expect(cancel.hitTestable(), findsOneWidget);
+        await tester.tap(cancel);
+        await staySilent(tester);
+        expect(phone.actions, isEmpty);
+      });
+    }
+
+    testWidgets('after noise, the Haan button calls even if the mic then fails',
+        (tester) async {
+      await startCall(tester);
+      mic.onReply!(const MicError('error_no_match'));
+      await wait(tester, 500);
+      expect(phone.actions, isEmpty);
+      expect(find.text('Sun rahi hoon: "haan" ya "nahi" boliye'),
+          findsOneWidget);
+      mic.onReply!(const MicError('error_network'));
+      await wait(tester, 4000);
+      expect(cancel, findsOneWidget);
+      expect(find.text('Mic band hai, button dabaiye'), findsOneWidget);
+      await tester.tap(find.text('Haan, call karo'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000001']);
+    });
+
+    testWidgets('after noise, doing nothing never calls', (tester) async {
+      await startCall(tester);
+      mic.onReply!(const MicError('error_no_match'));
+      await wait(tester, 500);
+      await staySilent(tester);
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+      expect(cancel, findsNothing);
+    });
+
+    testWidgets('Cancel stops it', (tester) async {
+      await startCall(tester);
+      await tester.tap(cancel);
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+      expect(tts.spoken.last, 'Theek hai, call cancel kar diya.');
+      expect(talk, findsOneWidget);
+    });
+
+    testWidgets('Cancel wins after "haan", until Android has the call',
+        (tester) async {
+      await startCall(tester);
+      final gate = phone.permissionGate = Completer<void>();
+      mic.onReply!(const MicText('haan', isFinal: true));
+      await wait(tester);
+      await tester.tap(cancel);
+      await wait(tester);
+      gate.complete();
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('leaving the app stops it', (tester) async {
+      await startCall(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+      expect(cancel, findsNothing);
+    });
+
+    testWidgets('the Quick Settings tile stops it and listens again',
+        (tester) async {
+      await startCall(tester);
+      phone.autoListen = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await wait(tester);
+      expect(stop, findsOneWidget);
+      expect(mic.starts, 2);
+      await staySilent(tester);
+      expect(mic.onReply, isNull, reason: 'no longer waiting about the call');
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('opening the Apps page stops it', (tester) async {
+      await startCall(tester);
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await wait(tester, 1000);
+      expect(find.text('all apps'), findsOneWidget);
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+    });
+
+    Future<void> type(WidgetTester tester, String command) async {
+      await tester.enterText(find.byType(TextField), command);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(tester);
+    }
+
+    testWidgets('Cancel works while VANI is still speaking', (tester) async {
+      await open(tester);
+      final gate = tts.gate = Completer<void>();
+      await type(tester, 'raju ko call karo');
+      await tester.tap(cancel);
+      tts.gate = null;
+      gate.complete();
+      await staySilent(tester);
+      expect(phone.actions, isEmpty);
+      expect(mic.onReply, isNull);
+    });
+
+    for (final (what, stopIt) in <(String, Future<void> Function(WidgetTester))>[
+      ('the mic button', (tester) => tester.tap(talk)),
+      ('leaving the app', (tester) async {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      }),
+    ]) {
+      testWidgets('$what stops it while the contact is looked up',
+          (tester) async {
+        await open(tester);
+        final gate = phone.contactsGate = Completer<void>();
+        await type(tester, 'raju ko call karo');
+        await stopIt(tester);
+        await wait(tester);
+        gate.complete();
+        await wait(tester, 1000);
+        await staySilent(tester);
+        expect(phone.actions, isEmpty);
+      });
+    }
+
+    testWidgets('a command still being worked out is dropped for a newer one',
+        (tester) async {
+      await open(tester);
+      final gate = phone.appsGate = Completer<void>();
+      AppRegistry.instanceForTest = null;
+      await type(tester, 'raju ko call karo');
+      await type(tester, 'torch chalu karo');
+      gate.complete();
+      await wait(tester, 1000);
+      await staySilent(tester);
+      expect(phone.actions, ['torch:true']);
+      expect(tts.spoken, isNot(contains('Raju ko call kar rahi hoon.')));
+    });
+
+    testWidgets('a typed command stops it and runs', (tester) async {
+      await startCall(tester);
+      await tester.enterText(find.byType(TextField), 'torch chalu karo');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(tester, 1000);
+      await staySilent(tester);
+      expect(phone.actions, ['torch:true']);
+    });
+
+    testWidgets('an unsure name waits for a tap on Haan', (tester) async {
+      await startCall(tester, 'raji');
+      expect(find.text('5'), findsNothing);
+      await tester.tap(find.text('Haan, call karo'));
+      await wait(tester, 1000);
+      expect(phone.actions, ['call:9000000001']);
+    });
   });
 }
