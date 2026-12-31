@@ -80,13 +80,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     AccountService.instance.load();
     _checkAutoListen();
     _askSoon(); // Android may have closed VANI since the last command.
-    VaniPage.onStart = _startFromPage;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (VaniPage.onStart == _startFromPage) VaniPage.onStart = null;
     _router.calls.leftApp(AppLifecycleState.detached);
     _textCtrl.dispose();
     super.dispose();
@@ -111,7 +109,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pending = await PermissionService.instance.consumeAutoListen();
     if (!pending || !mounted) return;
     if (_state == VaniState.listening) return;
-    _startFromPage(byTyping: false); // The mic must not open behind a page.
+    // The mic must not open behind a page.
+    final home = ModalRoute.of(context);
+    Navigator.popUntil(context, (route) => route == home);
+    _startListening();
   }
 
   // ── Login ───────────────────────────────────────
@@ -259,13 +260,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       if (_chats.current == null) _inChat = false;
     });
-  }
-
-  /// Likhiye or Boliye on a page behind the menu.
-  void _startFromPage({required bool byTyping}) {
-    final home = ModalRoute.of(context);
-    Navigator.popUntil(context, (route) => route == home);
-    byTyping ? _startTyping() : _startListening();
   }
 
   /// From the list of old chats.

@@ -439,7 +439,7 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
-/// Likhiye and Boliye, at the bottom of every page.
+/// Likhiye and Boliye, at the bottom of the home screen.
 class StartBar extends StatelessWidget {
   const StartBar({
     super.key,
@@ -508,19 +508,16 @@ class SideButton extends StatelessWidget {
 /// A page behind the menu.
 class VaniPage extends StatelessWidget {
   const VaniPage(
-      {super.key, required this.title, required this.child, this.trailing});
+      {super.key,
+      required this.title,
+      required this.child,
+      this.trailing});
   final String title;
   final Widget child;
   final Widget? trailing;
 
-  /// Closes the pages and starts a command. Set by the home screen.
-  static void Function({required bool byTyping})? onStart;
-
   @override
   Widget build(BuildContext context) {
-    final start = onStart;
-    // The keyboard needs the room.
-    final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       backgroundColor: VaniLook.of(context).background,
       body: SafeArea(
@@ -531,14 +528,6 @@ class VaniPage extends StatelessWidget {
                 onBack: () => Navigator.maybePop(context), trailing: trailing),
             const SizedBox(height: 16),
             Expanded(child: child),
-            if (start != null && !hasKeyboard)
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 20),
-                child: StartBar(
-                  onType: () => start(byTyping: true),
-                  onTalk: () => start(byTyping: false),
-                ),
-              ),
           ]),
         ),
       ),
