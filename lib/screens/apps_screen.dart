@@ -4,27 +4,33 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/words.dart';
 import '../core/constants.dart';
 import '../core/vani_look.dart';
 import '../services/permission_service.dart';
 import 'vani_widgets.dart';
 
 /// What VANI really does today. Zomato only opens: it has no search link.
-const vaniApps = [
+List<({IconData icon, String name, String package, String say})>
+    get vaniApps => [
   (icon: Icons.place_rounded, name: 'Google Maps', package: VaniPackages.maps,
-      say: 'Station ka rasta dikhao'),
+      say: tr('Station ka rasta dikhao', 'Navigate to station')),
   (icon: Icons.chat_rounded, name: 'WhatsApp', package: VaniPackages.whatsapp,
-      say: 'Mummy ko message karo'),
+      say: tr('Mummy ko message karo', 'Message Mummy')),
   (icon: Icons.play_circle_rounded, name: 'YouTube',
-      package: VaniPackages.youtube, say: 'YouTube pe bhajan chalao'),
+      package: VaniPackages.youtube, say: tr('YouTube pe bhajan chalao',
+          'Play bhajan on YouTube')),
   (icon: Icons.shopping_basket_rounded, name: 'Blinkit',
-      package: VaniPackages.blinkit, say: 'Blinkit pe doodh dhundho'),
+      package: VaniPackages.blinkit, say: tr('Blinkit pe doodh dhundho',
+          'Search milk on Blinkit')),
   (icon: Icons.restaurant_rounded, name: 'Swiggy',
-      package: VaniPackages.swiggy, say: 'Swiggy pe biryani dhundho'),
+      package: VaniPackages.swiggy, say: tr('Swiggy pe biryani dhundho',
+          'Search biryani on Swiggy')),
   (icon: Icons.shopping_bag_rounded, name: 'Amazon',
-      package: VaniPackages.amazon, say: 'Amazon pe charger dhundho'),
+      package: VaniPackages.amazon, say: tr('Amazon pe charger dhundho',
+          'Search charger on Amazon')),
   (icon: Icons.restaurant_menu_rounded, name: 'Zomato',
-      package: VaniPackages.zomato, say: 'Zomato kholo'),
+      package: VaniPackages.zomato, say: tr('Zomato kholo', 'Open Zomato')),
 ];
 
 class AppsScreen extends StatefulWidget {
@@ -69,8 +75,9 @@ class _AppsScreenState extends State<AppsScreen> {
                 if (vaniApps.any(
                     (a) => installed.contains(a.package) == isHere))
                   SectionTitle(isHere
-                      ? 'VANI in apps mein kaam karti hai'
-                      : 'Phone mein nahi hain'),
+                      ? tr('VANI in apps mein kaam karti hai',
+                          'VANI works with these apps')
+                      : tr('Phone mein nahi hain', 'Not on this phone')),
                 for (final app in vaniApps)
                   if (installed.contains(app.package) == isHere)
                     _buildApp(look, app.icon, app.name, app.say),
@@ -80,7 +87,8 @@ class _AppsScreenState extends State<AppsScreen> {
               TextButton.icon(
                 onPressed: () => Navigator.pushNamed(context, '/misslog'),
                 icon: Icon(Icons.history_rounded, color: look.softText),
-                label: Text('Jo VANI nahi samjhi',
+                label: Text(tr('Jo VANI nahi samjhi',
+                    'What VANI didn\'t understand'),
                     style: TextStyle(color: look.softText, fontSize: 17)),
               ),
             ]),

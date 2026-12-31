@@ -2,6 +2,7 @@
 //
 // The user's conversations with VANI, one small file each. They stay on this
 // phone until the user deletes them, and backups are off for the whole app.
+// Lines with an OTP, a password or bank details are never saved.
 
 import 'dart:convert';
 import 'dart:io';
@@ -10,6 +11,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../core/private_words.dart';
 
 @immutable
 class ChatLine {
@@ -164,6 +167,12 @@ class ChatStore {
   void _write(Chat chat) {
     final file = _file(chat);
     if (file == null) return; // Still loading. _load writes it.
+    // Private lines stay on the screen until the app closes, and only there.
+    final lines = [
+      for (final l in chat.lines)
+        if (!isPrivate(l.text)) l,
+    ];
+    if (!lines.any((l) => l.isUser)) return;
     try {
       // Written beside the old file first, so a crash can't lose the chat.
       final part = File('${file.path}.part')
@@ -173,7 +182,7 @@ class ChatStore {
               'updated': chat.updated.millisecondsSinceEpoch,
               'kind': chat.kind,
               'lines': [
-                for (final l in chat.lines) [l.isUser ? 1 : 0, l.text],
+                for (final l in lines) [l.isUser ? 1 : 0, l.text],
               ],
             }),
             flush: true);

@@ -5,6 +5,7 @@
 // call takes its place.
 
 import 'package:flutter/material.dart';
+import '../core/words.dart';
 import '../core/constants.dart';
 import '../core/vani_look.dart';
 import '../models/vani_intent.dart';
@@ -25,15 +26,17 @@ import 'vani_widgets.dart';
 enum VaniState { idle, listening, thinking, speaking }
 
 /// What the tiles offer: a name, and something to say that really works.
-const homeTiles = [
+List<({IconData icon, String name, String say})> get homeTiles => [
   (icon: Icons.music_note_rounded, name: 'Bhajan',
-      say: 'YouTube pe bhajan chalao'),
-  (icon: Icons.place_rounded, name: 'Rasta', say: 'Station ka rasta dikhao'),
-  (icon: Icons.lightbulb_rounded, name: 'Torch', say: 'Torch jalao'),
+      say: tr('YouTube pe bhajan chalao', 'Play bhajan on YouTube')),
+  (icon: Icons.place_rounded, name: tr('Rasta',
+      'Directions'), say: tr('Station ka rasta dikhao', 'Navigate to station')),
+  (icon: Icons.lightbulb_rounded, name: 'Torch', say: tr('Torch jalao',
+      'Turn on the torch')),
 ];
 
 /// On the big card on the home screen.
-const homeExample = 'Mummy ko call karo';
+String get homeExample => tr('Mummy ko call karo', 'Call Mummy');
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -54,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// The words so far, while listening.
   String _hearing  = '';
-  String _example  = homeExample;
+  String _example  = '';
   bool   _inChat   = false;   // or on the home screen
   bool   _fromHome = false;   // where to go back to if nothing is said
   bool   _isTyping = false;
@@ -236,7 +239,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     if (!ok) {
       _inChat = true;
-      return _reply('Mic nahi chala. Dobara dabaiye.');
+      return _reply(tr('Mic nahi chala. Dobara dabaiye.',
+          'The mic didn\'t start. Please tap again.'));
     }
     setState(() {
       _state    = VaniState.listening;
@@ -292,7 +296,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// A tap on someone on the home screen.
   Future<void> _callPerson(Contact contact) async {
     if (_micBusy) return;
-    final isCurrent = await _begin('${contact.name} ko call karo');
+    final isCurrent = await _begin(tr('${contact.name} ko call karo',
+        'Call ${contact.name}'));
     if (!isCurrent()) return;
     _chats.setKind('phone_dial');
     final isSaved = await ContactsService.instance.isStillSaved(contact);
@@ -368,8 +373,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (item.isNotEmpty) 'query': item,
             if (uri != null) 'uri': uri.toString(),
           },
-          speakText: item.isEmpty ? '$label khol rahi hoon'
-                                  : '$label pe $item dhundh rahi hoon',
+          speakText: item.isEmpty ? tr('$label khol rahi hoon', 'Opening $label')
+                                  : tr('$label pe $item dhundh rahi hoon',
+                                      'Searching for $item on $label'),
           actionCode: 'app_search_deeplink',
         ));
         return;
@@ -423,10 +429,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   static String _greeting() => switch (DateTime.now().hour) {
-        >= 5 && < 12 => 'Subah ki namaste',
-        >= 12 && < 16 => 'Dopahar ki namaste',
-        >= 16 && < 21 => 'Shaam ki namaste',
-        _ => 'Namaste',
+        >= 5 && < 12 => tr('Subah ki namaste', 'Good morning'),
+        >= 12 && < 16 => tr('Dopahar ki namaste', 'Good afternoon'),
+        >= 16 && < 21 => tr('Shaam ki namaste', 'Good evening'),
+        _ => tr('Namaste', 'Hello'),
       };
 
   Widget _buildTopBar(VaniLook look,
@@ -471,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Kya karun\naapke liye?',
+            tr('Kya karun\naapke liye?', 'What can I\ndo for you?'),
             style: TextStyle(
               color: look.text,
               fontSize: 42,
@@ -492,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Boliye dabakar kahiye',
+                    Text(tr('Boliye dabakar kahiye', 'Tap Speak and say'),
                         style: TextStyle(color: look.softText, fontSize: 18)),
                     const SizedBox(height: 4),
                     Text(
@@ -510,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 16),
-          const SectionTitle('Aapke log'),
+          SectionTitle(tr('Aapke log', 'Your people')),
           ValueListenableBuilder<List<Contact>>(
             valueListenable: People.instance.list,
             builder: (_, people, __) => Wrap(
@@ -530,7 +536,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     c.name,
-                    '${c.name} ko call karo',
+                    tr('${c.name} ko call karo', 'Call ${c.name}'),
                     () => _callPerson(c),
                     look.tint,
                   ),
@@ -538,8 +544,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   _buildPerson(
                     look,
                     Icon(Icons.add_rounded, color: look.text, size: 32),
-                    'Jodein',
-                    'Apne log jodein',
+                    tr('Jodein', 'Add'),
+                    tr('Apne log jodein', 'Add your people'),
                     () => _openPage('/people'),
                     look.panel,
                   ),
@@ -547,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 16),
-          const SectionTitle('Aapke kaam'),
+          SectionTitle(tr('Aapke kaam', 'Quick tasks')),
           Row(children: [example(0), const SizedBox(width: 10), example(1)]),
           const SizedBox(height: 10),
           Row(children: [
@@ -674,7 +680,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         borderRadius: BorderRadius.circular(28),
       ),
       child: Text(
-        heardNothing ? 'Jaise: "$_example"' : _hearing,
+        heardNothing ? tr('Jaise: "$_example"', 'Like: "$_example"') : _hearing,
         style: TextStyle(
           color: heardNothing ? look.softText : look.text,
           fontSize: heardNothing ? 22 : 34,
@@ -739,7 +745,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: TextStyle(color: look.text, fontSize: 18),
             cursorColor: look.text,
             decoration: InputDecoration(
-              hintText: 'Yahan likhiye',
+              hintText: tr('Yahan likhiye', 'Type here'),
               hintStyle: TextStyle(color: look.softText, fontSize: 18),
               filled: true,
               fillColor: look.panel,
@@ -762,7 +768,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(22),
             child: IconButton(
               key: const Key('talk'),
-              tooltip: 'Boliye',
+              tooltip: tr('Boliye', 'Speak'),
               onPressed: onMic,
               icon: VaniV(
                   size: 36, color: look.onMain, dot: look.dotOnMain),
@@ -785,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onTap: onTap,
           ),
         );
-    final type = side('Likhiye', Icons.keyboard_rounded, _startTyping);
+    final type = side(tr('Likhiye', 'Type'), Icons.keyboard_rounded, _startTyping);
 
     if (_state == VaniState.listening) {
       return Row(children: [
@@ -793,10 +799,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(width: 8),
         Expanded(
           child: Semantics(
-            hint: 'Bas, ho gaya',
+            hint: tr('Bas, ho gaya', 'Done'),
             child: VaniButton(
               key: const Key('done'),
-              label: 'Sun rahi hoon',
+              label: tr('Sun rahi hoon', 'Listening'),
               leading: SizedBox(
                 height: 40,
                 child: Center(child: SoundBars(color: look.main)),
@@ -813,7 +819,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(width: 8),
-        side('Roko', Icons.close_rounded, _cancelListening),
+        side(tr('Roko', 'Stop'), Icons.close_rounded, _cancelListening),
       ]);
     }
 
@@ -821,7 +827,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Column(children: [
       if (_state == VaniState.speaking) ...[
         _buildCue(look.main, look.text, Icons.volume_up_rounded,
-            'VANI bol rahi hai', ''),
+            tr('VANI bol rahi hai', 'VANI is speaking'), ''),
         const SizedBox(height: 8),
       ],
       Row(children: [
@@ -830,7 +836,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Expanded(
           child: VaniButton(
             key: const Key('talk'),
-            label: isThinking ? VaniStrings.thinking : 'Boliye',
+            label: isThinking ? tr('Samajh rahi hoon...',
+                'Thinking...') : tr('Boliye', 'Speak'),
             leading: isThinking
                 ? null
                 : VaniV(size: 40, color: look.onMain, dot: look.dotOnMain),
@@ -881,11 +888,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (_, mic, __) => switch (mic) {
           CallMic.none => const SizedBox(height: 52),
           CallMic.speaking => _buildCue(bars, color, Icons.volume_up_rounded,
-              'VANI bol rahi hai', 'Thoda rukiye'),
+              tr('VANI bol rahi hai',
+                  'VANI is speaking'), tr('Thoda rukiye', 'One moment')),
           CallMic.listening =>
-            _buildCue(bars, color, null, 'Sun rahi hoon', say),
+            _buildCue(bars, color, null, tr('Sun rahi hoon', 'Listening'), say),
           CallMic.tapOnly => _buildCue(
-              bars, color, Icons.mic_off_rounded, 'Mic band hai', tap),
+              bars, color, Icons.mic_off_rounded, tr('Mic band hai',
+                  'The mic is off'), tap),
         },
       );
 
@@ -970,14 +979,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     accent,
                     onCard,
                     say: call.needsYes
-                        ? '"Haan" ya "nahi" boliye'
-                        : 'Rokna ho to "nahi" boliye',
-                    tap: 'Button dabaiye',
+                        ? tr('"Haan" ya "nahi" boliye', 'Say "yes" or "no"')
+                        : tr('Rokna ho to "nahi" boliye', 'Say "no" to stop'),
+                    tap: tr('Button dabaiye', 'Tap a button'),
                   ),
                   const SizedBox(height: 12),
                   if (call.needsYes)
                     VaniButton(
-                      label: 'Haan, call karo',
+                      label: tr('Haan, call karo', 'Yes, call'),
                       icon: Icons.call_rounded,
                       color: accent,
                       onColor: VaniLook.onCard,
@@ -985,7 +994,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )
                   else
                     VaniButton(
-                      label: 'Abhi call karo',
+                      label: tr('Abhi call karo', 'Call now'),
                       icon: Icons.call_rounded,
                       color: VaniLook.card,
                       onColor: onCard,
@@ -1054,7 +1063,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 4),
               Text(
-                'Dabaiye, ya boliye "pehla", "doosra"',
+                tr('Dabaiye, ya boliye "pehla", "doosra"',
+                    'Tap, or say "first", "second"'),
                 style: TextStyle(color: look.softText, fontSize: 18),
               ),
               const SizedBox(height: 14),
@@ -1069,7 +1079,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const SizedBox(height: 4),
       if (call.hasMore) ...[
         VaniButton(
-          label: 'Koi aur',
+          label: tr('Koi aur', 'Someone else'),
           color: look.background,
           onColor: look.text,
           border: look.softText,
@@ -1106,8 +1116,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: _buildCallMic(
               look.dotOnMain,
               look.onMain,
-              say: 'Naam boliye',
-              tap: 'Naam par tap kijiye',
+              say: tr('Naam boliye', 'Say the name'),
+              tap: tr('Naam par tap kijiye', 'Tap a name'),
             ),
           ),
         ),
@@ -1164,7 +1174,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Text(
-                        'Number ka end: ${_lastDigits(contact.number)}',
+                        tr('Number ka end: ${_lastDigits(contact.number)}',
+                            'Number ends in ${_lastDigits(contact.number)}'),
                         style: TextStyle(
                           color: look.softText,
                           fontSize: 16,

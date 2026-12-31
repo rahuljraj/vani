@@ -8,6 +8,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/words.dart';
 import '../core/vani_look.dart';
 import '../services/miss_log.dart';
 
@@ -47,7 +48,8 @@ class _MissLogScreenState extends State<MissLogScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Log copied — ab kisi ko bhej sakte hain.'),
+        content: Text(tr('Log copied — ab kisi ko bhej sakte hain.',
+            'Log copied. You can send it to someone now.')),
         backgroundColor: look.panel,
         duration: Duration(seconds: 2),
       ),
@@ -71,8 +73,8 @@ class _MissLogScreenState extends State<MissLogScreen> {
           ),
         ),
         content: Text(
-          'Saare unmatched commands delete ho jayenge. '
-          'Yeh wapas nahi aayega.',
+          tr('Saare commands delete ho jayenge. Ye wapas nahi aayenge.',
+              'All commands will be deleted. They can\'t be brought back.'),
           style: TextStyle(
             color:    look.softText,
             fontSize: 17,
@@ -83,7 +85,7 @@ class _MissLogScreenState extends State<MissLogScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(
-              'Rehne do',
+              tr('Rehne do', 'Keep'),
               style: TextStyle(color: look.softText),
             ),
           ),
@@ -170,7 +172,8 @@ class _MissLogScreenState extends State<MissLogScreen> {
               color: look.main, size: 48),
             SizedBox(height: 16),
             Text(
-              'Abhi tak koi command miss nahi hui.',
+              tr('Abhi tak koi command miss nahi hui.',
+                  'No commands were missed so far.'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color:    look.softText,
@@ -180,8 +183,8 @@ class _MissLogScreenState extends State<MissLogScreen> {
             ),
             SizedBox(height: 8),
             Text(
-              'Jab VANI kisi baat ko samajh nahi paayega,\n'
-              'woh yahan record hoga.',
+              tr('Jab VANI kisi baat ko samajh nahi paayegi,\nwoh yahan dikhegi.',
+                  'When VANI doesn\'t understand something,\nit appears here.'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color:    look.softText,
@@ -221,7 +224,7 @@ class _MissLogScreenState extends State<MissLogScreen> {
             n == 1 ? '1 missed command' : '$n missed commands',
             style: TextStyle(
               color:       look.softText,
-              fontSize:    15,
+              fontSize:    16,
               fontWeight:  FontWeight.w700,
               letterSpacing: 1.0,
             ),
@@ -234,7 +237,7 @@ class _MissLogScreenState extends State<MissLogScreen> {
             'On-device',
             style: TextStyle(
               color:    look.softText,
-              fontSize: 14,
+              fontSize: 16,
             ),
           ),
         ],
@@ -266,7 +269,7 @@ class _MissLogScreenState extends State<MissLogScreen> {
             _formatTime(e.at),
             style: TextStyle(
               color:    look.softText,
-              fontSize: 15,
+              fontSize: 16,
             ),
           ),
         ],

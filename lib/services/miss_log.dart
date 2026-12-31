@@ -9,6 +9,7 @@
 // chooses to share it. Nothing is uploaded.
 
 import '../core/debug_log.dart';
+import '../core/private_words.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
@@ -27,7 +28,7 @@ class MissLog {
   /// failure must not break the voice path.
   Future<void> record(String utterance) async {
     final text = utterance.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || isPrivate(text)) return;
 
     try {
       final prefs = await SharedPreferences.getInstance();

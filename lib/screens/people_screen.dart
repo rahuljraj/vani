@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/words.dart';
 import '../core/vani_look.dart';
 import '../services/contacts_service.dart';
 import '../services/people.dart';
@@ -41,7 +42,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
   Widget build(BuildContext context) {
     final look = VaniLook.of(context);
     return VaniPage(
-      title: 'Aapke log',
+      title: tr('Aapke log', 'Your people'),
       child: ValueListenableBuilder<List<Contact>>(
         valueListenable: People.instance.list,
         builder: (_, chosen, __) {
@@ -52,7 +53,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
               if (!people.has(c) && c.name.toLowerCase().contains(words)) c,
           ];
           return Column(children: [
-            SearchBox('Naam dhundhiye',
+            SearchBox(tr('Naam dhundhiye', 'Search a name'),
                 onChanged: (text) => setState(() => _search = text)),
             const SizedBox(height: 12),
             Expanded(
@@ -63,12 +64,15 @@ class _PeopleScreenState extends State<PeopleScreen> {
                       _buildPerson(look, c, isChosen: true),
                   if (people.isFull)
                     _buildNote(look,
-                        '${People.most} log ho gaye. Naya jodne ke liye pehle kisi ko hataiye.')
+                        tr('${People.most} log ho gaye. Naya jodne ke liye pehle kisi ko hataiye.',
+                            'You have ${People.most} people. Remove someone to add another.'))
                   else if (!_isLoading && !_mayRead)
                     _buildNote(look,
-                        'Contacts dekhne ki permission nahi hai. Phone ki Settings mein VANI ko Contacts ki permission dijiye.')
+                        tr('Contacts dekhne ki permission nahi hai. Phone ki Settings mein VANI ko Contacts ki permission dijiye.',
+                            'VANI may not see your contacts. Allow Contacts for VANI in your phone\'s Settings.'))
                   else if (!_isLoading && others.isEmpty)
-                    _buildNote(look, 'Koi contact nahi mila.'),
+                    _buildNote(look, tr('Koi contact nahi mila.',
+                        'No contact found.')),
                 ]),
                 if (!people.isFull)
                   SliverList.builder(
@@ -103,7 +107,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
       sign: Padding(
         padding: const EdgeInsets.only(right: 8),
         child: Text(
-          isChosen ? 'Hatayein' : 'Jodein',
+          isChosen ? tr('Hatayein', 'Remove') : tr('Jodein', 'Add'),
           style: TextStyle(
             color: isChosen ? look.danger : look.main,
             fontSize: 18,

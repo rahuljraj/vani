@@ -73,4 +73,27 @@ void main() {
     await MissLog.instance.forget(['gaana gao']);
     expect((await MissLog.instance.entries()).single.utterance, 'chai banao');
   });
+
+  test('private words are shown but never saved', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await open();
+    store.add('mera otp batao', isUser: true);
+    expect(store.current!.lines, hasLength(1));
+    expect(folder.listSync(), isEmpty);
+    store.add('torch jalao', isUser: true);
+    for (final said in [
+      'papa ko message karo password hai kela',
+      'code 48 21 hai',
+      '9 8 7 6 5 par call karun?',
+      'bank ka PIN',
+      'ओटीपी भेजो',
+    ]) {
+      store.add(said, isUser: true);
+      await MissLog.instance.record(said);
+    }
+    store.add('pinki ko 10 baje call karo', isUser: true);
+    expect([for (final l in (await open()).current!.lines) l.text],
+        ['torch jalao', 'pinki ko 10 baje call karo']);
+    expect(await MissLog.instance.entries(), isEmpty);
+  });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 import '../core/vani_look.dart';
+import '../core/words.dart';
 import '../services/tts_service.dart';
 import 'vani_widgets.dart';
 
@@ -41,6 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _init() async {
+    await Words.load();
     // Init TTS
     await TtsService.instance.initialize();
 
@@ -103,7 +105,7 @@ class _SplashScreenState extends State<SplashScreen>
                   VaniStrings.tagline,
                   style: TextStyle(
                     color:       look.softText,
-                    fontSize:    14,
+                    fontSize:    16,
                     letterSpacing: 0.5,
                   ),
                 ),

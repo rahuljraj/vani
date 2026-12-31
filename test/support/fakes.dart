@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vani/core/words.dart';
 import 'package:vani/services/actions/call_action.dart';
 import 'package:vani/services/actions/maps_action.dart';
 import 'package:vani/services/actions/whatsapp_action.dart';
@@ -185,12 +186,14 @@ class FakePhone {
       if (call.method == 'launch') actions.add('link:${call.arguments['url']}');
       return true;
     });
+    Words.language.value = VaniLanguage.hinglish;
     AppRegistry.instanceForTest = null;
     ContactsService.instanceForTest = null;
     await AppRegistry.instance.loadInstalledApps();
 
     _unexpected.clear();
     addTearDown(() {
+      Words.language.value = VaniLanguage.hinglish;
       messenger.setMockMethodCallHandler(_app, null);
       messenger.setMockMethodCallHandler(_links, null);
       messenger.setMockMethodCallHandler(_permissions, null);

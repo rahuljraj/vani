@@ -1,5 +1,6 @@
 // lib/services/fast_intent_engine.dart
 
+import '../core/words.dart';
 import '../core/debug_log.dart';
 import '../models/vani_intent.dart';
 import 'intent_disambiguator.dart';
@@ -51,6 +52,8 @@ class FastIntentEngine {
     .replaceAll(RegExp(r'\bper\b'), 'pe')
     .replaceAll(RegExp(r'\bpr\b'), 'pe')
     .replaceAll(RegExp(r'\bpaar\b'), 'pe');
+
+  t = _fromEnglish(t);
 
   debugLog('🔍 FastIntent normalized: "$t"');
 
@@ -124,6 +127,36 @@ class FastIntentEngine {
   return null;
 }
 
+  /// Puts whole English commands into the word order the rules below expect.
+  /// Anything else is left as it is.
+  static String _fromEnglish(String t) {
+    RegExpMatch? m;
+    m = RegExp(r'^(?:search|find|order|get)\s+(?:for\s+|me\s+)?(?:some\s+)?'
+            r'(.+?)\s+(?:on|from)\s+(\S+)$')
+        .firstMatch(t);
+    if (m != null) return '${m[2]} pe ${m[1]} dhundho';
+
+    m = RegExp(r'^play\s+(.+?)(?:\s+on\s+youtube)?$').firstMatch(t);
+    if (m != null &&
+        !RegExp(r'^(store|karo|kar)\b|\b(open|khol|kholo|karo|do)$')
+            .hasMatch(m[1]!)) {
+      return 'youtube pe ${m[1]}';
+    }
+
+    m = RegExp(r'^(?:send\s+(?:a\s+)?message\s+to|message)\s+'
+            r'(?!kar|bhej|from\b)(.+?)(?:\s+(?:that|saying)\s+(.+))?$')
+        .firstMatch(t);
+    if (m != null && !RegExp(r'\b(karo|kar|bhejo|bhej|do|padho)$').hasMatch(t)) {
+      return '${m[1]} ko message karo ${m[2] ?? ''}'.trim();
+    }
+
+    m = RegExp(r'^(?:take\s+me\s+to|directions?\s+to|navigate\s+to)\s+'
+            r'(?:the\s+)?(.+)$')
+        .firstMatch(t);
+    if (m != null) return 'navigate to ${m[1]}';
+    return t;
+  }
+
   // ── Call ────────────────────────────────────────────────────────────────────
   static VaniIntent? _call(String t) {
     // Verbs may end the utterance ("mummy ji ko phone") — a real miss from the
@@ -148,8 +181,8 @@ class FastIntentEngine {
       app:    AppTarget.none,
       params: {'contact': contact},
       speak:  contact.isNotEmpty
-                ? '$contact ko call kar rahi hoon'
-                : 'Dialer khol rahi hoon',
+                ? tr('$contact ko call kar rahi hoon', 'Calling $contact')
+                : tr('Dialer khol rahi hoon', 'Opening the dialer'),
       action: 'phone_dial',
     );
   }
@@ -188,7 +221,8 @@ class FastIntentEngine {
       type:   IntentType.chat,
       app:    AppTarget.none,
       params: {'on': turnOn.toString()},
-      speak:  turnOn ? 'Torch chalu kar rahi hoon' : 'Torch band kar rahi hoon',
+      speak:  turnOn ? tr('Torch chalu kar rahi hoon',
+          'Turning on the torch') : tr('Torch band kar rahi hoon', 'Turning off the torch'),
       action: 'torch_toggle',
     );
   }
@@ -271,7 +305,7 @@ class FastIntentEngine {
     type:   IntentType.chat,
     app:    AppTarget.none,
     params: {'package': app.packageName, 'name': app.displayName},
-    speak:  '${app.displayName} khol rahi hoon',
+    speak:  tr('${app.displayName} khol rahi hoon', 'Opening ${app.displayName}'),
     action: 'app_launch',
   );
 }
@@ -300,7 +334,7 @@ class FastIntentEngine {
       type:    IntentType.navigate,
       app:     AppTarget.googleMaps,
       params:  {'destination': dest},
-      speak:   '$dest ka rasta dikha rahi hoon',
+      speak:   tr('$dest ka rasta dikha rahi hoon', 'Showing the way to $dest'),
       action:  'maps_navigate',
     );
   }
@@ -324,7 +358,7 @@ class FastIntentEngine {
       type:   IntentType.findNearby,
       app:    AppTarget.googleMaps,
       params: {'place_type': place},
-      speak:  'Paas ka $place dhundh rahi hoon',
+      speak:  tr('Paas ka $place dhundh rahi hoon', 'Looking for $place nearby'),
       action: 'maps_nearby',
     );
   }
@@ -343,7 +377,8 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.blinkit,
       params: {'item': cleaned, if (qty != null) 'quantity': qty},
-      speak:  'Blinkit pe $cleaned dhundh rahi hoon',
+      speak:  tr('Blinkit pe $cleaned dhundh rahi hoon',
+          'Searching for $cleaned on Blinkit'),
       action: 'blinkit_search',
     );
   }
@@ -358,7 +393,8 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.swiggy,
       params: {'item': item},
-      speak:  'Swiggy pe $item dhundh rahi hoon',
+      speak:  tr('Swiggy pe $item dhundh rahi hoon',
+          'Searching for $item on Swiggy'),
       action: 'swiggy_search',
     );
   }
@@ -396,7 +432,8 @@ class FastIntentEngine {
     type:   IntentType.searchProduct,
     app:    AppTarget.amazon,
     params: {'item': item, 'query': item},
-    speak:  item.isEmpty ? 'Amazon khol rahi hoon' : 'Amazon pe $item dhundh rahi hoon',
+    speak:  item.isEmpty ? tr('Amazon khol rahi hoon',
+        'Opening Amazon') : tr('Amazon pe $item dhundh rahi hoon', 'Searching for $item on Amazon'),
     action: 'amazon_search',
   );
 }
@@ -417,7 +454,8 @@ class FastIntentEngine {
       type:   IntentType.orderFood,
       app:    AppTarget.zomato,
       params: {'item': item},
-      speak:  'Zomato khol rahi hoon — $item wahan khud dhundhna',
+      speak:  tr('Zomato khol rahi hoon — $item wahan khud dhundhna',
+          'Opening Zomato. Please search for $item there yourself'),
       action: 'zomato_search',
     );
   }
@@ -453,14 +491,17 @@ class FastIntentEngine {
     else if (t.contains(' chalao'))      query = t.replaceAll(' chalao', '').trim();
     else if (t.contains(' play karo'))   query = t.split(' play karo').first.trim();
 
-    query = _clean(query);
+    // "youtube pe bhajan chalao": the verb is not part of the search.
+    query = _clean(query?.replaceFirst(
+        RegExp(r'\s+(chalao|chala\s+do|sunao|suna\s+do|lagao|laga\s+do|bajao)$'),
+        ''));
     if (query == null) return null;
 
     return _intent(
       type:   IntentType.playMedia,
       app:    AppTarget.youtube,
       params: {'query': query},
-      speak:  'YouTube pe $query laga rahi hoon',
+      speak:  tr('YouTube pe $query laga rahi hoon', 'Playing $query on YouTube'),
       action: 'youtube_search',
     );
   }
@@ -507,7 +548,8 @@ static VaniIntent? _searchInApp(String t) {
         'query':   query,
         'uri':     uri.toString(),
       },
-      speak:  '${app.displayName} pe $query dhundh rahi hoon',
+      speak:  tr('${app.displayName} pe $query dhundh rahi hoon',
+          'Searching for $query on ${app.displayName}'),
       action: 'app_search_deeplink',
     );
   }
@@ -521,7 +563,7 @@ static VaniIntent? _searchInApp(String t) {
       'package': app.packageName,
       'name':    app.displayName,
     },
-    speak:  '${app.displayName} khol rahi hoon',
+    speak:  tr('${app.displayName} khol rahi hoon', 'Opening ${app.displayName}'),
     action: 'app_launch',
   );
 }
@@ -567,30 +609,39 @@ static VaniIntent? _searchInApp(String t) {
         if (message.isNotEmpty) 'message': message,
       },
       speak:  message.isNotEmpty
-                ? (contact.isNotEmpty ? '$contact ko message likh rahi hoon'
-                                      : 'Message likh rahi hoon')
-                : (contact.isNotEmpty ? '$contact ka WhatsApp khol rahi hoon'
-                                      : 'WhatsApp khol rahi hoon'),
+                ? (contact.isNotEmpty ? tr('$contact ko message likh rahi hoon',
+                    'Writing a message to $contact')
+                                      : tr('Message likh rahi hoon',
+                                          'Writing a message'))
+                : (contact.isNotEmpty ? tr('$contact ka WhatsApp khol rahi hoon',
+                    'Opening WhatsApp for $contact')
+                                      : tr('WhatsApp khol rahi hoon',
+                                          'Opening WhatsApp')),
       action: 'whatsapp_open',
     );
   }
   // ── Greetings ───────────────────────────────────────────────────────────────
-  static const _greetMap = <String, String>{
-    'hello':        'Hello! Kya madad kar sakti hoon?',
-    'hi ':          'Hi! Bataiye kya karein?',
-    'namaste':      'Namaste! Kya seva karein?',
-    'namaskar':     'Namaskar! Kya madad karein?',
-    'shukriya':     'Ji bilkul! Koi aur kaam?',
-    'dhanyawad':    'Ji bilkul! Koi aur kaam?',
-    'thank you':    'My pleasure! Koi aur kaam?',
-    'thanks':       'My pleasure! Koi aur kaam?',
-    'good morning': 'Good morning! Aaj kya karein?',
-    'good night':   'Good night! Shubh ratri.',
-    'kya haal':     'Sab theek hai! Kya seva karein?',
-    'kya chal':     'Sab badhiya! Kya karein?',
-    'kaise ho':     'Main theek hoon! Aap bataiye?',
-    'bye':          'Alvida! Phir milenge.',
-    'alvida':       'Alvida! Phir milenge.',
+  static Map<String, String> get _greetMap => {
+    'hello':        tr('Hello! Kya madad kar sakti hoon?',
+        'Hello! How can I help?'),
+    'hi ':          tr('Hi! Bataiye kya karein?', 'Hi! What shall we do?'),
+    'namaste':      tr('Namaste! Kya seva karein?', 'Namaste! How can I help?'),
+    'namaskar':     tr('Namaskar! Kya madad karein?', 'Namaskar! How can I help?'),
+    'shukriya':     tr('Ji bilkul! Koi aur kaam?',
+        'You\'re welcome! Anything else?'),
+    'dhanyawad':    tr('Ji bilkul! Koi aur kaam?',
+        'You\'re welcome! Anything else?'),
+    'thank you':    tr('My pleasure! Koi aur kaam?', 'My pleasure! Anything else?'),
+    'thanks':       tr('My pleasure! Koi aur kaam?', 'My pleasure! Anything else?'),
+    'good morning': tr('Good morning! Aaj kya karein?',
+        'Good morning! What shall we do today?'),
+    'good night':   tr('Good night! Shubh ratri.', 'Good night! Sleep well.'),
+    'kya haal':     tr('Sab theek hai! Kya seva karein?',
+        'All good! How can I help?'),
+    'kya chal':     tr('Sab badhiya! Kya karein?', 'All great! What shall we do?'),
+    'kaise ho':     tr('Main theek hoon! Aap bataiye?', 'I\'m fine! How are you?'),
+    'bye':          tr('Alvida! Phir milenge.', 'Goodbye! See you soon.'),
+    'alvida':       tr('Alvida! Phir milenge.', 'Goodbye! See you soon.'),
   };
 
   static VaniIntent? _greeting(String t) {
@@ -644,7 +695,7 @@ static VaniIntent? _searchInApp(String t) {
     final item = _pendingItem(t);
     final pretty = candidates
         .map((c) => c.isEmpty ? c : c[0].toUpperCase() + c.substring(1))
-        .join(' ya ');
+        .join(tr(' ya ', ' or '));
     return _intent(
       type:   IntentType.orderFood,
       app:    AppTarget.none,
@@ -652,8 +703,10 @@ static VaniIntent? _searchInApp(String t) {
         'candidates': candidates.join(','),
         if (item.isNotEmpty) 'item': item,
       },
-      speak:  item.isNotEmpty ? '$item kahaan se? $pretty?'
-                              : 'Kahaan se order karun? $pretty?',
+      speak:  item.isNotEmpty ? tr('$item kahaan se? $pretty?',
+          'Where should I get $item? $pretty?')
+                              : tr('Kahaan se order karun? $pretty?',
+                                  'Where should I order from? $pretty?'),
       action: 'disambiguate',
     );
   }
@@ -671,7 +724,7 @@ static VaniIntent? _searchInApp(String t) {
   static VaniIntent _groceryDisambiguate(
       String t, List<MapEntry<String, String>> grocers) {
     final item = _pendingItem(t);
-    final pretty = grocers.map((e) => e.value).join(' ya ');
+    final pretty = grocers.map((e) => e.value).join(tr(' ya ', ' or '));
     return _intent(
       type:   IntentType.orderFood,
       app:    AppTarget.none,
@@ -682,8 +735,10 @@ static VaniIntent? _searchInApp(String t) {
         if (item.isNotEmpty) 'item': item,
         'kind': 'grocery',
       },
-      speak:  item.isNotEmpty ? '$item kahaan se? $pretty?'
-                              : 'Grocery kahaan se? $pretty?',
+      speak:  item.isNotEmpty ? tr('$item kahaan se? $pretty?',
+          'Where should I get $item? $pretty?')
+                              : tr('Grocery kahaan se? $pretty?',
+                                  'Groceries from where? $pretty?'),
       action: 'disambiguate',
     );
   }
@@ -699,8 +754,9 @@ static VaniIntent? _searchInApp(String t) {
         'name':    name,
         if (item.isNotEmpty) 'query': item,
       },
-      speak:  item.isNotEmpty ? '$name pe $item dhundh rahi hoon'
-                              : '$name khol rahi hoon',
+      speak:  item.isNotEmpty ? tr('$name pe $item dhundh rahi hoon',
+          'Searching for $item on $name')
+                              : tr('$name khol rahi hoon', 'Opening $name'),
       action: 'app_search_deeplink',
     );
   }
@@ -716,7 +772,8 @@ static VaniIntent? _searchInApp(String t) {
       type:   IntentType.orderFood,
       app:    AppTarget.swiggy,
       params: {'item': item},
-      speak:  'Swiggy pe $item dhundh rahi hoon',
+      speak:  tr('Swiggy pe $item dhundh rahi hoon',
+          'Searching for $item on Swiggy'),
       action: 'swiggy_search',
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vani/core/constants.dart';
+import 'package:vani/core/words.dart';
 import 'package:vani/screens/apps_screen.dart';
 import 'package:vani/services/fast_intent_engine.dart';
 
@@ -20,14 +21,23 @@ void main() {
     expect(y('Blinkit'), greaterThan(y('Phone mein nahi hain')));
   });
 
-  testWidgets('every example is a command that VANI knows', (tester) async {
-    await FakePhone(apps: {for (final a in vaniApps) a.package: a.name})
-        .install();
-    for (final app in vaniApps) {
-      final intent = FastIntentEngine.tryMatch(app.say);
-      expect(intent, isNotNull, reason: app.say);
-      expect(intent!.actionCode, isNot(anyOf('none', 'disambiguate')),
-          reason: app.say);
-    }
-  });
+  for (final language in VaniLanguage.values) {
+    testWidgets('VANI knows every example in ${language.label}',
+        (tester) async {
+      await FakePhone(apps: {for (final a in vaniApps) a.package: a.name})
+          .install();
+      Words.language.value = language;
+      for (final app in vaniApps) {
+        final intent = FastIntentEngine.tryMatch(app.say);
+        expect(intent, isNotNull, reason: app.say);
+        expect(intent!.actionCode, isNot(anyOf('none', 'disambiguate')),
+            reason: app.say);
+        for (final word in ['doodh', 'milk', 'biryani', 'charger', 'bhajan']) {
+          if (!app.say.toLowerCase().contains(word)) continue;
+          expect(
+              intent.parameters['item'] ?? intent.parameters['query'], word);
+        }
+      }
+    });
+  }
 }

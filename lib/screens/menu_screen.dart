@@ -4,8 +4,10 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/words.dart';
 import '../services/chat_store.dart';
 import 'chats_screen.dart';
+import 'language_screen.dart';
 import 'vani_widgets.dart';
 
 class MenuScreen extends StatelessWidget {
@@ -15,13 +17,18 @@ class MenuScreen extends StatelessWidget {
   final void Function(Chat? chat) onOpenChat;
 
   @override
-  Widget build(BuildContext context) => VaniPage(
+  Widget build(BuildContext context) => ValueListenableBuilder<VaniLanguage>(
+        valueListenable: Words.language,
+        builder: (context, language, _) => _buildMenu(context, language),
+      );
+
+  Widget _buildMenu(BuildContext context, VaniLanguage language) => VaniPage(
         title: 'Menu',
         child: ListView(children: [
           VaniRow(
             icon: Icons.chat_bubble_rounded,
-            title: 'Baatein',
-            subtitle: 'Purani baatein dekhiye',
+            title: tr('Baatein', 'Chats'),
+            subtitle: tr('Purani baatein dekhiye', 'See your old chats'),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
@@ -30,15 +37,24 @@ class MenuScreen extends StatelessWidget {
           ),
           VaniRow(
             icon: Icons.group_rounded,
-            title: 'Aapke log',
-            subtitle: 'Ek tap mein call',
+            title: tr('Aapke log', 'Your people'),
+            subtitle: tr('Ek tap mein call', 'Call with one tap'),
             onTap: () => Navigator.pushNamed(context, '/people'),
           ),
           VaniRow(
             icon: Icons.grid_view_rounded,
             title: 'Apps',
-            subtitle: 'VANI kaunse apps chalati hai',
+            subtitle: tr('VANI kaunse apps chalati hai', 'Which apps VANI can use'),
             onTap: () => Navigator.pushNamed(context, '/apps'),
+          ),
+          VaniRow(
+            icon: Icons.translate_rounded,
+            title: tr('Bhasha', 'Language'),
+            subtitle: language.label,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const LanguageScreen()),
+            ),
           ),
         ]),
       );

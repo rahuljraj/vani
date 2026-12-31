@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:logger/logger.dart';
 
+import '../core/words.dart';
+
 class TtsService {
   static TtsService? _instance;
   static TtsService get instance =>
@@ -22,13 +24,14 @@ class TtsService {
 
   Future<void> initialize() async {
     try {
-      // Try Hindi India first
-      final hiAvailable = await _tts.isLanguageAvailable('hi-IN');
-      if (hiAvailable == true) {
+      // Hinglish needs the Hindi voice.
+      final hiAvailable =
+          !Words.isEnglish && await _tts.isLanguageAvailable('hi-IN') == true;
+      if (hiAvailable) {
         await _tts.setLanguage('hi-IN');
         _log.i('TTS: Hindi hi-IN active');
       } else {
-        // Fall back to Indian English
+        // Also if the phone has no Hindi voice
         await _tts.setLanguage('en-IN');
         _log.i('TTS: English en-IN active');
       }

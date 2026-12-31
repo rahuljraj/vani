@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/words.dart';
 import '../core/vani_look.dart';
 
 /// A large button. Its label shrinks before it is ever cut off.
@@ -233,7 +234,7 @@ class PageTop extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = VaniLook.of(context);
     return Row(children: [
-      SquareButton(Icons.arrow_back_rounded, 'Wapas', onTap: onBack),
+      SquareButton(Icons.arrow_back_rounded, tr('Wapas', 'Back'), onTap: onBack),
       const SizedBox(width: 12),
       Expanded(
         child: Semantics(
@@ -453,7 +454,7 @@ class NewChatButton extends StatelessWidget {
       child: SizedBox(
         width: 140,
         child: VaniButton(
-          label: 'Nayi baat',
+          label: tr('Nayi baat', 'New chat'),
           icon: Icons.add_rounded,
           color: look.panel,
           onColor: look.text,
@@ -484,11 +485,11 @@ Future<bool> confirmDelete(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: Text('Rehne dijiye', style: style(look.text, 19)),
+              child: Text(tr('Rehne dijiye', 'Keep'), style: style(look.text, 19)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: Text('Hatayein', style: style(look.danger, 19)),
+              child: Text(tr('Hatayein', 'Delete'), style: style(look.danger, 19)),
             ),
           ],
         ),

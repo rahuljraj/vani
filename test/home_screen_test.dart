@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vani/core/words.dart';
 import 'package:vani/screens/home_screen.dart';
 import 'package:vani/screens/people_screen.dart';
 import 'package:vani/screens/vani_widgets.dart';
@@ -346,6 +347,43 @@ void main() {
     expect(home, findsOneWidget);
   });
 
+  testWidgets('English changes every page, what VANI says, and stays',
+      (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, 1000);
+    await tester.tap(find.text('Bhasha'));
+    await wait(tester, 1000);
+    await tester.tap(find.text('English'));
+    await wait(tester);
+    expect(find.text('Which language should VANI use?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1000);
+    expect(find.text('Chats'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1000);
+    expect(find.text('Speak'), findsOneWidget);
+    expect(find.text('Boliye'), findsNothing);
+
+    await say(tester, 'turn on the torch');
+    expect(tts.spoken.last, 'Turning on the torch');
+    await say(tester, 'call raju');
+    expect(tts.spoken.last, 'Calling Raju.');
+    expect(find.text('Say "no" to stop'), findsOneWidget);
+    mic.onReply!(const MicText('no', isFinal: true));
+    await wait(tester, 1000);
+    expect(tts.spoken.last, 'Okay, I cancelled the call.');
+    expect(phone.actions, ['torch:true']);
+
+    // Hinglish is still understood.
+    await say(tester, 'torch band karo');
+    expect(phone.actions, ['torch:true', 'torch:false']);
+
+    Words.language.value = VaniLanguage.hinglish;
+    await Words.load();
+    expect(Words.isEnglish, isTrue);
+  });
+
   testWidgets('opening the menu turns the mic off and runs nothing',
       (tester) async {
     await open(tester);
@@ -430,16 +468,23 @@ void main() {
   });
 
   test('every tile suggests a command that VANI knows', () {
+    addTearDown(() => Words.language.value = VaniLanguage.hinglish);
     const actions = {
       'Bhajan': 'youtube_search',
       'Rasta': 'maps_navigate',
+      'Directions': 'maps_navigate',
       'Torch': 'torch_toggle',
     };
-    for (final tile in homeTiles) {
-      expect(FastIntentEngine.tryMatch(tile.say)?.actionCode,
-          actions[tile.name], reason: tile.say);
+    for (final language in VaniLanguage.values) {
+      Words.language.value = language;
+      for (final tile in homeTiles) {
+        expect(FastIntentEngine.tryMatch(tile.say)?.actionCode,
+            actions[tile.name], reason: tile.say);
+      }
+      final call = FastIntentEngine.tryMatch(homeExample)!;
+      expect(call.actionCode, 'phone_dial');
+      expect(call.parameters['contact'], 'mummy');
     }
-    expect(FastIntentEngine.tryMatch(homeExample)?.actionCode, 'phone_dial');
   });
 
   for (final brightness in Brightness.values) {

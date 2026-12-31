@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/words.dart';
 import '../core/vani_look.dart';
 import '../services/chat_store.dart';
 import '../services/miss_log.dart';
@@ -32,8 +33,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> _delete(Chat chat) async {
-    if (!await confirmDelete(context, 'Ye baat hatayein?',
-        '"${chat.title}"\nYe wapas nahi aayegi.')) {
+    if (!await confirmDelete(context, tr('Ye baat hatayein?', 'Delete this chat?'),
+        tr('"${chat.title}"\nYe wapas nahi aayegi.',
+            '"${chat.title}"\nIt can\'t be brought back.'))) {
       return;
     }
     _store.delete(chat);
@@ -44,8 +46,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> _deleteAll() async {
-    if (!await confirmDelete(context, 'Sab baatein hatayein?',
-        'Saari purani baatein hat jayengi. Ye wapas nahi aayengi.')) {
+    if (!await confirmDelete(context, tr('Sab baatein hatayein?',
+        'Delete all chats?'),
+        tr('Saari purani baatein hat jayengi. Ye wapas nahi aayengi.',
+            'All your chats will be deleted. They can\'t be brought back.'))) {
       return;
     }
     _store.deleteAll();
@@ -58,7 +62,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final days = DateTime.utc(now.year, now.month, now.day)
         .difference(DateTime.utc(time.year, time.month, time.day))
         .inDays;
-    return days <= 0 ? 'Aaj' : days == 1 ? 'Kal' : 'Pehle';
+    return days <= 0 ? tr('Aaj',
+        'Today') : days == 1 ? tr('Kal', 'Yesterday') : tr('Pehle', 'Earlier');
   }
 
   static IconData _icon(String kind) => switch (kind) {
@@ -82,10 +87,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final all = _store.chats;
     final chats = [for (final c in all) if (c.contains(words)) c];
     return VaniPage(
-      title: 'Baatein',
+      title: tr('Baatein', 'Chats'),
       trailing: NewChatButton(onTap: () => widget.onOpen(null)),
       child: Column(children: [
-        SearchBox('Purani baat dhundhiye',
+        SearchBox(tr('Purani baat dhundhiye', 'Search your chats'),
             onChanged: (text) => setState(() => _search = text)),
         const SizedBox(height: 12),
         Expanded(
@@ -113,7 +118,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     trailing: Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: IconButton(
-                        tooltip: 'Hatayein',
+                        tooltip: tr('Hatayein', 'Delete'),
                         constraints:
                             const BoxConstraints(minWidth: 48, minHeight: 48),
                         onPressed: () => _delete(chat),
@@ -138,17 +143,18 @@ class _ChatsScreenState extends State<ChatsScreen> {
       child: Column(children: [
         Text(
           !hasChats
-              ? 'Abhi koi purani baat nahi hai.'
+              ? tr('Abhi koi purani baat nahi hai.', 'No old chats yet.')
               : !found
-                  ? 'Aisi koi baat nahi mili.'
-                  : 'Baatein isi phone mein save hain, jab tak aap na hatayein.',
+                  ? tr('Aisi koi baat nahi mili.', 'No chat like that.')
+                  : tr('Baatein isi phone mein save hain, jab tak aap na hatayein.',
+                      'Chats are saved on this phone until you delete them.'),
           textAlign: TextAlign.center,
           style: TextStyle(color: look.softText, fontSize: 18, height: 1.35),
         ),
         if (hasChats && _search.trim().isEmpty)
           TextButton(
             onPressed: _deleteAll,
-            child: Text('Sab baatein hatayein',
+            child: Text(tr('Sab baatein hatayein', 'Delete all chats'),
                 style: TextStyle(
                     color: look.danger,
                     fontSize: 18,
