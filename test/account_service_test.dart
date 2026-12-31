@@ -128,7 +128,7 @@ void main() {
         expect(config(api: address).isComplete, isFalse, reason: address);
         expect(config(supabase: address).isComplete, isFalse, reason: address);
       }
-      for (final key in ['', 'sb_secret_test', 'eyJhbGciOi.eyJyb2xl.x']) {
+      for (final key in ['', 'sb_secret_test', 'eyJ.a.b']) {
         expect(config(key: key).isComplete, isFalse, reason: key);
       }
       expect(config(client: '').isComplete, isFalse);
