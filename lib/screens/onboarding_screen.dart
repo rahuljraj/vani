@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../core/constants.dart';
+import '../core/vani_look.dart';
 import '../services/permission_service.dart';
 import '../services/tts_service.dart';
 
@@ -14,6 +14,8 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  VaniLook get look => VaniLook.of(context);
+
 
   int  _step          = 0; // 0=welcome 1=mic 2=phone 3=ready
   bool _micGranted    = false;
@@ -72,19 +74,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: VaniColors.background,
+      backgroundColor: look.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(28),
+          padding: EdgeInsets.all(28),
           child: Column(
             children: [
-              const Spacer(),
-              _buildStep(),
-              const Spacer(),
+              Expanded(
+                child: Center(child: SingleChildScrollView(child: _buildStep())),
+              ),
               _buildButton(),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               _buildStepDots(),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
             ],
           ),
         ),
@@ -137,19 +139,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         '"Mummy ko call karo"\n'
                         '"Station ka rasta dikhao"',
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
             // Optional: set VANI as the long-press assistant. Skippable —
             // VANI works fully without it.
             TextButton(
               onPressed: () =>
                   PermissionService.instance.openAssistantSettings(),
-              child: const Text(
+              child: Text(
                 'Power button se VANI kholni hai?\n'
                 "Settings → 'Default digital assistant app' → VANI",
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color:    VaniColors.accent,
-                  fontSize: 13,
+                  color:    look.main,
+                  fontSize: 16,
                   height:   1.5,
                 ),
               ),
@@ -157,7 +159,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
         );
       default:
-        return const SizedBox();
+        return SizedBox();
     }
   }
 
@@ -175,70 +177,70 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: 90, height: 90,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: VaniColors.surfaceLight,
+            color: look.panel,
             border: Border.all(
               color: granted == true
-                ? VaniColors.speaking
-                : VaniColors.border,
+                ? look.main
+                : look.line,
               width: 2,
             ),
           ),
           child: Center(
-            child: Text(emoji, style: const TextStyle(fontSize: 40)),
+            child: Text(emoji, style: TextStyle(fontSize: 40)),
           ),
         ),
-        const SizedBox(height: 32),
+        SizedBox(height: 32),
 
         Text(
           title,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color:      VaniColors.primary,
+          style: TextStyle(
+            color:      look.text,
             fontSize:   28,
             fontWeight: FontWeight.bold,
             height:     1.3,
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
 
         Text(
           subtitle,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color:    VaniColors.textSecondary,
+          style: TextStyle(
+            color:    look.softText,
             fontSize: 16,
             height:   1.5,
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: 12),
 
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(
-            color:        VaniColors.surfaceLight,
+            color:        look.panel,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             detail,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color:    VaniColors.textHint,
-              fontSize: 13,
+            style: TextStyle(
+              color:    look.softText,
+              fontSize: 16,
               height:   1.5,
             ),
           ),
         ),
 
         if (granted == true) ...[
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.check_circle, color: VaniColors.speaking, size: 18),
+            children: [
+              Icon(Icons.check_circle, color: look.main, size: 18),
               SizedBox(width: 6),
               Text(
                 'Permission granted ✓',
-                style: TextStyle(color: VaniColors.speaking, fontSize: 13),
+                style: TextStyle(color: look.main, fontSize: 16),
               ),
             ],
           ),
@@ -250,7 +252,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _buildButton() {
     String label;
     VoidCallback? onTap;
-    Color color = VaniColors.primary;
+    final color = look.main;
 
     switch (_step) {
       case 0:
@@ -269,7 +271,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       case 3:
         label = 'VANI Shuru Karein 🎙️';
         onTap = _finish;
-        color = VaniColors.accent;
       default:
         label = '';
         onTap = null;
@@ -281,21 +282,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         onPressed: onTap,
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
-          foregroundColor: Colors.black,
-          padding: const EdgeInsets.symmetric(vertical: 18),
+          foregroundColor: look.onMain,
+          padding: EdgeInsets.symmetric(vertical: 18),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
           elevation: 0,
         ),
         child: _isChecking
-          ? const SizedBox(
+          ? SizedBox(
               width: 20, height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+              child: CircularProgressIndicator(strokeWidth: 2, color: look.onMain),
             )
           : Text(
               label,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
       ),
     );
@@ -307,11 +308,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: List.generate(4, (i) => Container(
         width:  i == _step ? 20 : 6,
         height: 6,
-        margin: const EdgeInsets.symmetric(horizontal: 3),
+        margin: EdgeInsets.symmetric(horizontal: 3),
         decoration: BoxDecoration(
           color: i == _step
-            ? VaniColors.primary
-            : VaniColors.textHint,
+            ? look.text
+            : look.softText,
           borderRadius: BorderRadius.circular(3),
         ),
       )),

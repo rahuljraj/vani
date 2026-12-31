@@ -8,7 +8,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../core/constants.dart';
+import '../core/vani_look.dart';
 import '../services/miss_log.dart';
 
 class MissLogScreen extends StatefulWidget {
@@ -19,6 +19,8 @@ class MissLogScreen extends StatefulWidget {
 }
 
 class _MissLogScreenState extends State<MissLogScreen> {
+  VaniLook get look => VaniLook.of(context);
+
 
   List<MissEntry> _entries = [];
   bool _loading = true;
@@ -44,9 +46,9 @@ class _MissLogScreenState extends State<MissLogScreen> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text('Log copied — ab kisi ko bhej sakte hain.'),
-        backgroundColor: VaniColors.surfaceLight,
+        backgroundColor: look.panel,
         duration: Duration(seconds: 2),
       ),
     );
@@ -56,41 +58,41 @@ class _MissLogScreenState extends State<MissLogScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: VaniColors.surface,
+        backgroundColor: look.background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
-        title: const Text(
+        title: Text(
           'Clear log?',
           style: TextStyle(
-            color:      VaniColors.primary,
+            color:      look.text,
             fontSize:   17,
             fontWeight: FontWeight.bold,
           ),
         ),
-        content: const Text(
+        content: Text(
           'Saare unmatched commands delete ho jayenge. '
           'Yeh wapas nahi aayega.',
           style: TextStyle(
-            color:    VaniColors.textSecondary,
-            fontSize: 14,
+            color:    look.softText,
+            fontSize: 17,
             height:   1.4,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
+            child: Text(
               'Rehne do',
-              style: TextStyle(color: VaniColors.textSecondary),
+              style: TextStyle(color: look.softText),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
+            child: Text(
               'Clear',
               style: TextStyle(
-                color:      VaniColors.listening,
+                color:      look.danger,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -108,19 +110,19 @@ class _MissLogScreenState extends State<MissLogScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: VaniColors.background,
+      backgroundColor: look.background,
       appBar: AppBar(
-        backgroundColor: VaniColors.background,
+        backgroundColor: look.background,
         elevation:       0,
         leading: GestureDetector(
           onTap: () => Navigator.pop(context),
-          child: const Icon(Icons.arrow_back_ios_rounded,
-            color: VaniColors.textSecondary, size: 20),
+          child: Icon(Icons.arrow_back_ios_rounded,
+            color: look.softText, size: 20),
         ),
-        title: const Text(
+        title: Text(
           'Missed Commands',
           style: TextStyle(
-            color:      VaniColors.primary,
+            color:      look.text,
             fontSize:   18,
             fontWeight: FontWeight.bold,
           ),
@@ -130,26 +132,26 @@ class _MissLogScreenState extends State<MissLogScreen> {
             IconButton(
               onPressed: _copy,
               tooltip: 'Copy',
-              icon: const Icon(Icons.copy_rounded,
-                color: VaniColors.textSecondary, size: 20),
+              icon: Icon(Icons.copy_rounded,
+                color: look.softText, size: 20),
             ),
             IconButton(
               onPressed: _confirmClear,
               tooltip: 'Clear',
-              icon: const Icon(Icons.delete_outline_rounded,
-                color: VaniColors.textSecondary, size: 20),
+              icon: Icon(Icons.delete_outline_rounded,
+                color: look.softText, size: 20),
             ),
           ],
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: VaniColors.border),
+          child: Container(height: 1, color: look.line),
         ),
       ),
 
       body: _loading
-        ? const Center(
-            child: CircularProgressIndicator(color: VaniColors.accent),
+        ? Center(
+            child: CircularProgressIndicator(color: look.main),
           )
         : _entries.isEmpty
           ? _emptyState()
@@ -160,30 +162,30 @@ class _MissLogScreenState extends State<MissLogScreen> {
   Widget _emptyState() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.check_circle_outline_rounded,
-              color: VaniColors.speaking, size: 48),
-            const SizedBox(height: 16),
-            const Text(
+            Icon(Icons.check_circle_outline_rounded,
+              color: look.main, size: 48),
+            SizedBox(height: 16),
+            Text(
               'Abhi tak koi command miss nahi hui.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color:    VaniColors.textSecondary,
-                fontSize: 15,
+                color:    look.softText,
+                fontSize: 18,
                 height:   1.4,
               ),
             ),
-            const SizedBox(height: 8),
-            const Text(
+            SizedBox(height: 8),
+            Text(
               'Jab VANI kisi baat ko samajh nahi paayega,\n'
               'woh yahan record hoga.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color:    VaniColors.textHint,
-                fontSize: 13,
+                color:    look.softText,
+                fontSize: 16,
                 height:   1.4,
               ),
             ),
@@ -199,9 +201,9 @@ class _MissLogScreenState extends State<MissLogScreen> {
         _header(),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 32),
             itemCount: _entries.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            separatorBuilder: (_, __) => SizedBox(height: 8),
             itemBuilder: (_, i) => _tile(_entries[i]),
           ),
         ),
@@ -212,27 +214,27 @@ class _MissLogScreenState extends State<MissLogScreen> {
   Widget _header() {
     final n = _entries.length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
       child: Row(
         children: [
           Text(
             n == 1 ? '1 missed command' : '$n missed commands',
-            style: const TextStyle(
-              color:       VaniColors.textHint,
-              fontSize:    12,
+            style: TextStyle(
+              color:       look.softText,
+              fontSize:    15,
               fontWeight:  FontWeight.w700,
               letterSpacing: 1.0,
             ),
           ),
           const Spacer(),
-          const Icon(Icons.lock_rounded,
-            color: VaniColors.textHint, size: 13),
-          const SizedBox(width: 5),
-          const Text(
+          Icon(Icons.lock_rounded,
+            color: look.softText, size: 13),
+          SizedBox(width: 5),
+          Text(
             'On-device',
             style: TextStyle(
-              color:    VaniColors.textHint,
-              fontSize: 11,
+              color:    look.softText,
+              fontSize: 14,
             ),
           ),
         ],
@@ -242,29 +244,29 @@ class _MissLogScreenState extends State<MissLogScreen> {
 
   Widget _tile(MissEntry e) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color:        VaniColors.surfaceLight,
+        color:        look.panel,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: VaniColors.border),
+        border: Border.all(color: look.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             e.utterance,
-            style: const TextStyle(
-              color:    VaniColors.primary,
-              fontSize: 15,
+            style: TextStyle(
+              color:    look.text,
+              fontSize: 18,
               height:   1.3,
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             _formatTime(e.at),
-            style: const TextStyle(
-              color:    VaniColors.textHint,
-              fontSize: 12,
+            style: TextStyle(
+              color:    look.softText,
+              fontSize: 15,
             ),
           ),
         ],

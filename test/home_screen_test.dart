@@ -1,14 +1,18 @@
-// The mic button: one tap to talk, no press and hold.
+// Home and the conversation, with the mic button and the call questions.
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vani/screens/home_screen.dart';
+import 'package:vani/screens/people_screen.dart';
 import 'package:vani/screens/vani_widgets.dart';
 import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
+import 'package:vani/services/contacts_service.dart';
 import 'package:vani/services/fast_intent_engine.dart';
+import 'package:vani/services/people.dart';
 import 'package:vani/services/tts_service.dart';
 
 import 'support/fakes.dart';
@@ -80,14 +84,23 @@ void main() {
   late _Mic mic;
 
   Future<void> open(WidgetTester tester,
-      {Map<String, String> contacts = const {'Raju': '9000000001'}}) async {
+      {Map<String, String> contacts = const {'Raju': '9000000001'},
+      List<Contact> people = const []}) async {
     phone = FakePhone(contacts: contacts);
     await phone.install();
+    SharedPreferences.setMockInitialValues({});
+    People.instanceForTest = null;
+    for (final person in people) {
+      await People.instance.add(person);
+    }
     TtsService.instanceForTest = tts = FakeTts();
     AudioService.instanceForTest = mic = _Mic();
     await tester.pumpWidget(MaterialApp(
       home: const HomeScreen(),
-      routes: {'/apps': (_) => const Scaffold(body: Text('all apps'))},
+      routes: {
+        '/apps': (_) => const Scaffold(body: Text('all apps')),
+        '/people': (_) => const PeopleScreen(),
+      },
     ));
     await tester.pump();
   }
@@ -108,12 +121,13 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
-  final talk = find.byIcon(Icons.mic_rounded);
-  final stop = find.byIcon(Icons.stop_rounded);
+  final talk = find.byKey(const Key('talk'));
+  final stop = find.byKey(const Key('done'));
+  final home = find.textContaining('Kya karun');
 
   testWidgets('one tap keeps listening after the finger lifts', (tester) async {
     await open(tester);
-    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+    expect(home, findsOneWidget);
     await tester.tap(talk);
     await wait(tester, 1000);
     expect(stop, findsOneWidget);
@@ -181,10 +195,10 @@ void main() {
     await wait(tester, 2000);
     expect(find.text('torch chalu karo'), findsOneWidget);
     expect(find.text(tts.spoken.last), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.binding.handlePopRoute();
     await wait(tester);
     expect(find.text('torch chalu karo'), findsNothing);
-    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+    expect(home, findsOneWidget);
   });
 
   testWidgets('going back while listening runs nothing', (tester) async {
@@ -192,10 +206,130 @@ void main() {
     await tester.tap(talk);
     await wait(tester);
     mic.heard = 'torch chalu karo';
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.binding.handlePopRoute();
     await wait(tester, 2000);
     expect(phone.actions, isEmpty);
-    expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+    expect(home, findsOneWidget);
+  });
+
+  testWidgets('"Roko" drops what was heard and goes back', (tester) async {
+    await open(tester);
+    await tester.tap(talk);
+    await wait(tester);
+    mic.heard = 'torch chalu karo';
+    await tester.tap(find.text('Roko'));
+    await wait(tester, 2000);
+    expect(phone.actions, isEmpty);
+    expect(home, findsOneWidget);
+    expect(talk, findsOneWidget);
+  });
+
+  testWidgets('"Likhiye" while listening opens the keyboard and runs nothing',
+      (tester) async {
+    await open(tester);
+    await tester.tap(talk);
+    await wait(tester);
+    mic.heard = 'torch chalu karo';
+    await tester.tap(find.text('Likhiye'));
+    await wait(tester, 2000);
+    expect(phone.actions, isEmpty);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('listening keeps the conversation in view, "Nayi baat" ends it',
+      (tester) async {
+    await open(tester);
+    Future<void> say(String words) async {
+      await tester.tap(talk);
+      await wait(tester);
+      mic.heard = words;
+      mic.goQuiet();
+      await wait(tester, 2000);
+    }
+
+    await say('torch chalu karo');
+    await tester.tap(talk);
+    await wait(tester);
+    expect(stop, findsOneWidget);
+    expect(find.text('torch chalu karo'), findsOneWidget);
+    mic.goQuiet();
+    await wait(tester);
+    expect(find.text('torch chalu karo'), findsOneWidget,
+        reason: 'silence in a conversation stays there');
+
+    await tester.binding.handlePopRoute();
+    await wait(tester);
+    expect(home, findsOneWidget);
+    await say('torch band karo');
+    expect(find.text('torch chalu karo'), findsOneWidget,
+        reason: 'the same conversation goes on');
+
+    await tester.tap(find.text('Nayi baat'));
+    await wait(tester);
+    expect(home, findsOneWidget);
+    await say('torch band karo');
+    expect(find.text('torch chalu karo'), findsNothing);
+  });
+
+  group('people on the home screen', () {
+    const raju = Contact('Raju', '9000000001');
+
+    testWidgets('are added from the contacts, stay, and can be removed',
+        (tester) async {
+      await open(tester, contacts: const {
+        'Raju': '9000000001',
+        'Sharma Ji': '9000000002',
+      });
+      await tester.tap(find.text('Jodein'));
+      await wait(tester, 1000);
+      await tester.enterText(find.byType(TextField), 'raj');
+      await wait(tester);
+      expect(find.text('Sharma Ji'), findsNothing);
+      await tester.tap(find.text('Raju'));
+      await wait(tester);
+      expect(People.instance.list.value.single.number, '9000000001');
+
+      final again = People();
+      await again.load();
+      expect(again.list.value.single.name, 'Raju');
+
+      await tester.enterText(find.byType(TextField), '');
+      await wait(tester);
+      await tester.tap(find.text('Hatayein'));
+      await wait(tester);
+      expect(People.instance.list.value, isEmpty);
+      expect(phone.actions, isEmpty);
+    });
+
+    testWidgets('a tap counts down like a spoken call, and Cancel stops it',
+        (tester) async {
+      await open(tester, people: const [raju]);
+      await tester.tap(find.text('Raju'));
+      await wait(tester, 1000);
+      expect(find.text('Rokna ho to "nahi" boliye'), findsOneWidget);
+      expect(phone.actions, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await wait(tester, 8000);
+      expect(phone.actions, isEmpty);
+
+      await tester.binding.handlePopRoute();
+      await wait(tester);
+      await tester.tap(find.text('Raju'));
+      await wait(tester, 1000);
+      await tester.tap(find.text('Abhi call karo'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000001']);
+    });
+
+    testWidgets('an old number is never called', (tester) async {
+      await open(tester,
+          contacts: const {'Raju': '9000000009'}, people: const [raju]);
+      await tester.tap(find.text('Raju'));
+      await wait(tester, 1000);
+      await tester.tap(find.text('Abhi call karo'));
+      await wait(tester, 500);
+      expect(phone.actions, ['call:9000000009']);
+    });
   });
 
   testWidgets('the keyboard icon is in the middle of its button',
@@ -209,15 +343,15 @@ void main() {
 
   test('every tile suggests a command that VANI knows', () {
     const actions = {
-      'Call': 'phone_dial',
+      'Bhajan': 'youtube_search',
       'Rasta': 'maps_navigate',
-      'Gaane': 'youtube_search',
       'Torch': 'torch_toggle',
     };
     for (final tile in homeTiles) {
       expect(FastIntentEngine.tryMatch(tile.say)?.actionCode,
           actions[tile.name], reason: tile.say);
     }
+    expect(FastIntentEngine.tryMatch(homeExample)?.actionCode, 'phone_dial');
   });
 
   for (final brightness in Brightness.values) {
@@ -226,7 +360,10 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       useSmallPhone(tester);
-      await open(tester);
+      await open(tester, people: const [
+        Contact('Raju', '9000000001'),
+        Contact('Rajeshwari Venkataraman', '9000000002'),
+      ]);
       expect(talk.hitTestable(), findsOneWidget);
       await tester.tap(talk);
       await wait(tester);
@@ -568,9 +705,11 @@ void main() {
       expect(phone.actions, isEmpty);
     });
 
-    testWidgets('opening the Apps page stops it', (tester) async {
+    testWidgets('opening the menu stops it', (tester) async {
       await startCall(tester);
-      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await tester.tap(find.byTooltip('Menu'));
+      await wait(tester, 1000);
+      await tester.tap(find.text('Apps'));
       await wait(tester, 1000);
       expect(find.text('all apps'), findsOneWidget);
       await staySilent(tester);
@@ -656,7 +795,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await staySilent(tester);
       expect(phone.actions, isEmpty);
-      expect(find.textContaining('Kya karna hai?'), findsOneWidget);
+      expect(home, findsOneWidget);
     });
 
     testWidgets('an unsure name waits for a tap on Haan', (tester) async {

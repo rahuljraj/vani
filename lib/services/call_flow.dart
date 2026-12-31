@@ -153,7 +153,18 @@ class CallFlow {
   /// The user tapped "Koi aur".
   void showMore() => _showMore?.call();
 
-  Future<void> run(String spoken) async {
+  Future<void> run(String spoken) => _start((stop) => _run(spoken, stop));
+
+  /// The user tapped this person on the home screen. Same countdown and Cancel
+  /// as a spoken call, because a tap can be an accident.
+  Future<void> runFor(Contact contact) => _start((stop) => _ask(
+      _Target(contact.name, contact.number,
+          isSure: true, question: '${contact.name} ko call karun?'),
+      stop,
+      mayChange: false));
+
+  Future<void> _start(
+      Future<void> Function(Completer<CallStop> stop) work) async {
     // Nothing may run between the last check and taking over.
     while (_stop != null) {
       await cancel(CallStop.newCommand);
@@ -161,7 +172,7 @@ class CallFlow {
     final stop = _stop = Completer<CallStop>();
     final done = _done = Completer<void>();
     try {
-      await _run(spoken, stop);
+      await work(stop);
     } finally {
       pending.value = null;
       mic.value = CallMic.none;

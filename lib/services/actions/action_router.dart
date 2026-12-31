@@ -86,8 +86,7 @@ class ActionRouter {
       await _execute(intent);
     } catch (e, st) {
       _log.e('❌ Action failed: ${intent.actionCode}: $e\n$st');
-      await TtsService.instance
-          .speak('Kuch gadbad ho gayi. Dobara try karein?');
+      await _say('Kuch gadbad ho gayi. Dobara try karein?');
     }
   }
 
@@ -148,9 +147,7 @@ class ActionRouter {
       case AppTarget.none:       break;
       default:
         _log.w('App not yet integrated: ${intent.app}');
-        await TtsService.instance.speak(
-          'Yeh app abhi connect nahi hai. Jaldi aayega!',
-        );
+        await _say('Yeh app abhi connect nahi hai. Jaldi aayega!');
     }
   }
   Future<void> _speakFail(String message) => _say(message);
@@ -191,8 +188,7 @@ class ActionRouter {
       if (ok) {
         _log.i('🔎 Deep-link fallback: opened $name plain');
         if (query.isNotEmpty) {
-          await TtsService.instance
-              .speak('$name khul gaya — $query wahan khud dhundhna.');
+          await _say('$name khul gaya — $query wahan khud dhundhna.');
         }
         return;
       }

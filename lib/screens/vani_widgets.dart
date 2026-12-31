@@ -21,6 +21,7 @@ class VaniButton extends StatelessWidget {
     this.height = 72,
     this.fontSize = 24,
     this.border,
+    this.borderWidth = 2,
     this.stacked = false,
   });
 
@@ -33,6 +34,7 @@ class VaniButton extends StatelessWidget {
   final Widget? leading;
   final double height, fontSize;
   final Color? border;
+  final double borderWidth;
 
   /// The icon above the label, for narrow buttons.
   final bool stacked;
@@ -47,10 +49,10 @@ class VaniButton extends StatelessWidget {
       child: Material(
         color: color,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(math.min(height / 2, 40)),
+          borderRadius: BorderRadius.circular(math.min(height / 2, 28)),
           side: border == null
               ? BorderSide.none
-              : BorderSide(color: border!, width: 2),
+              : BorderSide(color: border!, width: borderWidth),
         ),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
@@ -158,43 +160,283 @@ class _SoundBarsState extends State<SoundBars>
       );
 }
 
-/// VANI's mark: a V made of sound bars. The app icon has the same shape
-/// (res/drawable/ic_launcher_foreground.xml).
+/// VANI's sign: an open V, like a person with raised arms. The app icon has the
+/// same shape (res/drawable/ic_launcher_foreground.xml).
+class VaniV extends StatelessWidget {
+  const VaniV({super.key, this.size = 34, required this.color, required this.dot});
+  final double size;
+  final Color color, dot;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: CustomPaint(
+          size: Size.square(size),
+          painter: _VPainter(color, dot),
+        ),
+      );
+}
+
+/// The V on its green square.
 class VaniMark extends StatelessWidget {
   const VaniMark({super.key, this.size = 112});
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: CustomPaint(size: Size.square(size), painter: _MarkPainter()),
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.11),
+        decoration: BoxDecoration(
+          color: VaniLook.card,
+          borderRadius: BorderRadius.circular(size * 0.28),
+        ),
+        child: VaniV(
+            size: size * 0.78, color: VaniLook.onCard, dot: VaniLook.count),
       );
 }
 
-class _MarkPainter extends CustomPainter {
+class _VPainter extends CustomPainter {
+  const _VPainter(this.color, this.dot);
+  final Color color, dot;
+
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 72);
-    canvas.drawRRect(
-      RRect.fromLTRBR(0, 0, 72, 72, const Radius.circular(20)),
-      Paint()..color = VaniLook.light.main,
+    canvas.scale(size.width / 56);
+    canvas.translate(-8, -8);
+    canvas.drawPath(
+      Path()
+        ..moveTo(17, 20)
+        ..lineTo(36, 52)
+        ..lineTo(55, 20),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
-    // Left edge, top and bottom of each bar.
-    const bars = [
-      (7.0, 14.0, 37.0),
-      (19.0, 23.0, 49.0),
-      (31.0, 33.0, 61.0),
-      (43.0, 23.0, 49.0),
-      (55.0, 14.0, 37.0),
-    ];
-    for (final (x, top, bottom) in bars) {
-      canvas.drawRRect(
-        RRect.fromLTRBR(x, top, x + 10, bottom, const Radius.circular(5)),
-        Paint()
-          ..color = x == 31 ? VaniLook.light.wave : VaniLook.light.onMain,
-      );
-    }
+    canvas.drawCircle(const Offset(36, 21), 6.5, Paint()..color = dot);
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => false;
+  bool shouldRepaint(_VPainter old) => old.color != color || old.dot != dot;
+}
+
+/// A page inside VANI: a back button, a title and maybe a button.
+class PageTop extends StatelessWidget {
+  const PageTop(this.title, {super.key, required this.onBack, this.trailing});
+  final String title;
+  final VoidCallback onBack;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return Row(children: [
+      SquareButton(Icons.arrow_back_rounded, 'Wapas', onTap: onBack),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                color: look.text, fontSize: 28, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+      if (trailing != null) trailing!,
+    ]);
+  }
+}
+
+class SquareButton extends StatelessWidget {
+  const SquareButton(this.icon, this.label, {super.key, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return SizedBox.square(
+      dimension: 48,
+      child: Material(
+        color: look.panel,
+        borderRadius: BorderRadius.circular(16),
+        child: IconButton(
+          tooltip: label,
+          onPressed: onTap,
+          icon: Icon(icon, color: look.text, size: 26),
+        ),
+      ),
+    );
+  }
+}
+
+/// A large row to tap: an icon, a title, and a line below it.
+class VaniRow extends StatelessWidget {
+  const VaniRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle = '',
+    this.sign,
+    this.trailing,
+    this.isOn = false,
+  });
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback onTap;
+
+  /// Takes the place of the arrow, as part of the row.
+  final Widget? sign;
+
+  /// A button of its own at the end of the row.
+  final Widget? trailing;
+  final bool isOn;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: isOn ? look.tint : look.panel,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onTap,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 80),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                  child: Row(children: [
+                    Icon(icon, color: look.main, size: 30),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: look.text,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700),
+                          ),
+                          if (subtitle.isNotEmpty)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: look.softText, fontSize: 17),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    sign ??
+                        (trailing != null
+                            ? const SizedBox()
+                            : ExcludeSemantics(
+                                child: Icon(Icons.chevron_right_rounded,
+                                    color: look.text, size: 28),
+                              )),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      ),
+    );
+  }
+}
+
+/// A text box with a search sign.
+class SearchBox extends StatelessWidget {
+  const SearchBox(this.hint, {super.key, required this.onChanged});
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(20),
+      borderSide: BorderSide(color: look.line, width: 2),
+    );
+    return TextField(
+      onChanged: onChanged,
+      style: TextStyle(color: look.text, fontSize: 19),
+      cursorColor: look.text,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: look.softText, fontSize: 19),
+        prefixIcon: Icon(Icons.search_rounded, color: look.softText),
+        enabledBorder: border,
+        focusedBorder:
+            border.copyWith(borderSide: BorderSide(color: look.main, width: 2)),
+      ),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 10),
+        child: Semantics(
+          header: true,
+          child: Text(
+            text,
+            style: TextStyle(
+              color: VaniLook.of(context).softText,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+}
+
+/// A page behind the menu.
+class VaniPage extends StatelessWidget {
+  const VaniPage(
+      {super.key, required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: VaniLook.of(context).background,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: Column(children: [
+              PageTop(title,
+                  onBack: () => Navigator.maybePop(context),
+                  trailing: trailing),
+              const SizedBox(height: 16),
+              Expanded(child: child),
+            ]),
+          ),
+        ),
+      );
 }

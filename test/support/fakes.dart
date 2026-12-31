@@ -229,6 +229,8 @@ class FakePhone {
         final pending = autoListen;
         autoListen = false;
         return pending;
+      case 'isAppInstalled':
+        return apps.containsKey(args['packageName']);
       case 'setTorch':
         actions.add('torch:${args['on']}');
         return true;

@@ -1,6 +1,7 @@
 // lib/core/vani_look.dart
 //
 // The colours of VANI. Light or dark, following the phone's own setting.
+// Green is VANI, and yellow always means "VANI needs your haan".
 
 import 'package:flutter/material.dart';
 
@@ -11,99 +12,93 @@ class VaniLook {
     required this.background,
     required this.text,
     required this.softText,
-    required this.chip,
+    required this.panel,
+    required this.tint,
+    required this.line,
     required this.main,
     required this.onMain,
-    required this.wave,
-    required this.wavePanel,
-    required this.onWavePanel,
-    required this.tiles,
-    required this.badge,
-    required this.onBadge,
-    required this.card,
-    required this.onCard,
-    required this.count,
-    required this.track,
-    required this.cancel,
-    required this.onCancel,
+    required this.dotOnMain,
+    required this.dot,
+    required this.danger,
   });
 
   final bool isDark;
   final Color background, text, softText;
 
-  /// Small buttons, bubbles and the text box.
-  final Color chip;
+  /// Buttons, rows and VANI's messages.
+  final Color panel;
 
-  /// The mic button and other main actions.
+  /// The user's messages, and whatever is open now.
+  final Color tint;
+  final Color line;
+
+  /// The Boliye button and other main actions. Also VANI's green on [background].
   final Color main, onMain;
 
-  /// The moving bars on [main], and the large panel behind them.
-  final Color wave, wavePanel, onWavePanel;
+  /// The dot of the V, on [main] and on [background].
+  final Color dotOnMain, dot;
+  final Color danger;
 
-  /// Tiles and contact rows, in order.
-  final List<Color> tiles;
-  final Color badge, onBadge;
+  /// The card that counts down to a call. The same in light and dark.
+  static const card = Color(0xFF0A5C46);
+  static const onCard = Color(0xFFFFFFFF);
+  static const count = Color(0xFFFFC93C);
+  static const track = Color(0xFF2F7A66);
+  static const cancel = Color(0xFFFFD9D2);
+  static const onCancel = Color(0xFF5A120A);
 
-  /// The card that asks about a call.
-  final Color card, onCard, count, track;
-  final Color cancel, onCancel;
+  /// VANI needs a clear yes.
+  static const ask = Color(0xFFFFC93C);
+  static const onAsk = Color(0xFF231A00);
 
   static const light = VaniLook._(
     isDark: false,
-    background: Color(0xFFF1FAF6),
-    text: Color(0xFF06332F),
-    softText: Color(0xFF3B5F5A),
-    chip: Color(0xFFCFEEE2),
-    main: Color(0xFF00594F),
+    background: Color(0xFFFFFFFF),
+    text: Color(0xFF10201B),
+    softText: Color(0xFF4A5B54),
+    panel: Color(0xFFEEF3F0),
+    tint: Color(0xFFD9EDE4),
+    line: Color(0xFFC9D5CF),
+    main: Color(0xFF0A5C46),
     onMain: Color(0xFFFFFFFF),
-    wave: Color(0xFFFFDF80),
-    wavePanel: Color(0xFFFFDF80),
-    onWavePanel: Color(0xFF00594F),
-    tiles: [
-      Color(0xFFFFB8A3),
-      Color(0xFFFFDF80),
-      Color(0xFFCBD8FF),
-      Color(0xFFB5ECD3),
-    ],
-    badge: Color(0xFFFFFFFF),
-    onBadge: Color(0xFF06332F),
-    card: Color(0xFF00594F),
-    onCard: Color(0xFFFFFFFF),
-    count: Color(0xFFFFDF80),
-    track: Color(0xFF2B7A70),
-    cancel: Color(0xFFFFB8A3),
-    onCancel: Color(0xFF3A0F04),
+    dotOnMain: Color(0xFFFFC93C),
+    dot: Color(0xFFC98A00),
+    danger: Color(0xFFA3261C),
   );
 
   static const dark = VaniLook._(
     isDark: true,
-    background: Color(0xFF0F1524),
-    text: Color(0xFFF3F6FC),
-    softText: Color(0xFFB6C0D4),
-    chip: Color(0xFF27314B),
-    main: Color(0xFFCDF564),
-    onMain: Color(0xFF0F1524),
-    wave: Color(0xFF0F1524),
-    wavePanel: Color(0xFF1C253B),
-    onWavePanel: Color(0xFFCDF564),
-    tiles: [
-      Color(0xFF1C253B),
-      Color(0xFF1C253B),
-      Color(0xFF1C253B),
-      Color(0xFF1C253B),
-    ],
-    badge: Color(0xFFCDF564),
-    onBadge: Color(0xFF0F1524),
-    card: Color(0xFF1C253B),
-    onCard: Color(0xFFF3F6FC),
-    count: Color(0xFFCDF564),
-    track: Color(0xFF3A4663),
-    cancel: Color(0xFFFF9B85),
-    onCancel: Color(0xFF2A0B04),
+    background: Color(0xFF0E1714),
+    text: Color(0xFFEEF5F1),
+    softText: Color(0xFFA9BBB3),
+    panel: Color(0xFF1B2823),
+    tint: Color(0xFF1D3A30),
+    line: Color(0xFF50645B),
+    main: Color(0xFF7FE0B8),
+    onMain: Color(0xFF06281D),
+    dotOnMain: Color(0xFF8A5200),
+    dot: Color(0xFFFFC93C),
+    danger: Color(0xFFFF9B85),
   );
 
   static VaniLook of(BuildContext context) =>
       MediaQuery.platformBrightnessOf(context) == Brightness.dark
           ? dark
           : light;
+
+  ThemeData get theme => ThemeData(
+        brightness: isDark ? Brightness.dark : Brightness.light,
+        scaffoldBackgroundColor: background,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: card,
+          brightness: isDark ? Brightness.dark : Brightness.light,
+          primary: main,
+          onPrimary: onMain,
+          surface: background,
+          onSurface: text,
+          error: danger,
+        ),
+        fontFamily: 'Roboto',
+        useMaterial3: true,
+      );
 }
