@@ -425,6 +425,26 @@ void main() {
     expect(mic.starts, 1);
   });
 
+  testWidgets('"Sab hatayein" deletes every chat, only after a yes',
+      (tester) async {
+    await open(tester);
+    ChatStore.instance.add('torch jalao', isUser: true);
+    ChatStore.instance.startNew();
+    ChatStore.instance.add('gaana gao', isUser: true);
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, 1000);
+    await tester.tap(find.text('Baatein'));
+    await wait(tester, 1000);
+    for (final (answer, left) in [('Rehne dijiye', 2), ('Hatayein', 0)]) {
+      await tester.tap(find.text('Sab hatayein'));
+      await wait(tester, 500);
+      await tester.tap(find.text(answer));
+      await wait(tester, 500);
+      expect(ChatStore.instance.chats, hasLength(left));
+    }
+    expect(find.text('Sab hatayein'), findsNothing);
+  });
+
   group('people on the home screen', () {
     const raju = Contact('Raju', '9000000001');
 

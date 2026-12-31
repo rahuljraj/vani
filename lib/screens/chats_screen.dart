@@ -107,7 +107,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 key: ValueKey(chat.id),
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (i == 0 || _day(chats[i - 1].updated) != day)
+                  if (i == 0)
+                    Row(children: [
+                      Expanded(child: SectionTitle(day)),
+                      if (words.isEmpty) _buildDeleteAll(look),
+                    ])
+                  else if (_day(chats[i - 1].updated) != day)
                     SectionTitle(day),
                   VaniRow(
                     icon: _icon(chat.kind),
@@ -136,31 +141,31 @@ class _ChatsScreenState extends State<ChatsScreen> {
     );
   }
 
+  Widget _buildDeleteAll(VaniLook look) => TextButton(
+        onPressed: _deleteAll,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        child: Text(tr('Sab hatayein', 'Delete all'),
+            style: TextStyle(
+                color: look.danger, fontSize: 17, fontWeight: FontWeight.w700)),
+      );
+
   Widget _buildEnd(VaniLook look,
       {required bool hasChats, required bool found}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 24),
-      child: Column(children: [
-        Text(
-          !hasChats
-              ? tr('Abhi koi purani baat nahi hai.', 'No old chats yet.')
-              : !found
-                  ? tr('Aisi koi baat nahi mili.', 'No chat like that.')
-                  : tr('Baatein isi phone mein save hain, jab tak aap na hatayein.',
-                      'Chats are saved on this phone until you delete them.'),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: look.softText, fontSize: 18, height: 1.35),
-        ),
-        if (hasChats && _search.trim().isEmpty)
-          TextButton(
-            onPressed: _deleteAll,
-            child: Text(tr('Sab baatein hatayein', 'Delete all chats'),
-                style: TextStyle(
-                    color: look.danger,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700)),
-          ),
-      ]),
+      child: Text(
+        !hasChats
+            ? tr('Abhi koi purani baat nahi hai.', 'No old chats yet.')
+            : !found
+                ? tr('Aisi koi baat nahi mili.', 'No chat like that.')
+                : tr('Baatein isi phone mein save hain, jab tak aap na hatayein.',
+                    'Chats are saved on this phone until you delete them.'),
+        textAlign: TextAlign.center,
+        style: TextStyle(color: look.softText, fontSize: 18, height: 1.35),
+      ),
     );
   }
 }

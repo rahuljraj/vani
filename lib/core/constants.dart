@@ -2,7 +2,7 @@
 
 class VaniStrings {
   static const appName       = 'VANI';
-  static const tagline       = 'Your phone. Your voice. Your AI.';
+  static const tagline       = 'Aapki awaaz. Aapka phone.';
 }
 
 class VaniPackages {

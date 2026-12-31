@@ -12,13 +12,14 @@ import 'package:vani/services/tts_service.dart';
 import 'support/fakes.dart';
 
 void main() {
-  Future<void> open(WidgetTester tester, Widget page) async {
+  Future<void> open(WidgetTester tester, Widget page,
+      {FakePhone? phone}) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await FakePhone().install();
+    await (phone ?? FakePhone()).install();
     TtsService.instanceForTest = FakeTts();
     await tester.pumpWidget(MaterialApp(
       home: page,
@@ -30,12 +31,28 @@ void main() {
   testWidgets('the setup leads to the home screen', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await open(tester, const OnboardingScreen());
-    expect(find.textContaining('Sirf speech-to-text online'), findsOneWidget);
+    expect(find.textContaining('aam taur par Google'), findsOneWidget);
     // The mic is already allowed here, so its step is skipped.
     for (final title in ['Call ki permission', 'Sab ready hai!', 'home']) {
       await tester.tap(find.byKey(const Key('next')));
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget);
+    }
+  });
+
+  testWidgets('the setup goes on without the mic', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final phone = FakePhone();
+    await open(tester, const OnboardingScreen(), phone: phone..allows = false);
+    for (final text in [
+      'Mic ki permission',
+      'Permission nahi mili',
+      'Call ki permission',
+      'Sab ready hai!',
+    ]) {
+      await tester.tap(find.byKey(const Key('next')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
     }
   });
 

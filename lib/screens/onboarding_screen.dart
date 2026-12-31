@@ -1,5 +1,7 @@
 // lib/screens/onboarding_screen.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/vani_look.dart';
@@ -21,7 +23,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int  _step          = 0; // 0=welcome 1=mic 2=phone 3=ready
   bool _micGranted    = false;
   bool _phoneGranted  = false;
-  bool _isChecking    = false;
+  bool  _micRefused    = false;
+  bool  _isChecking    = false;
 
   @override
   void initState() {
@@ -42,6 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final granted = await PermissionService.instance.requestMicrophone();
     setState(() {
       _micGranted  = granted;
+      _micRefused  = !granted;
       _isChecking  = false;
       if (granted) _step = 2;
     });
@@ -65,7 +69,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_done', true);
 
-    await TtsService.instance.speak('VANI ready hai! Bataiye kya karein?');
+    // She speaks while the home screen opens.
+    unawaited(
+        TtsService.instance.speak('VANI ready hai! Bataiye kya karein?'));
 
     if (mounted) {
       Navigator.pushReplacementNamed(context, '/home');
@@ -96,23 +102,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  // Every line here must be true of this build. When something new leaves the
+  // phone, or the mic opens at another moment, change these words too.
   Widget _buildStep() => switch (_step) {
-        // Honest privacy line: understanding and personal data stay on the
-        // device; speech-to-text is the one part that leaves it.
         0 => _buildText(
-            sign: const VaniMark(size: 88),
+            sign: const VaniMark(size: 64),
             title: 'Namaste! Main hoon VANI',
-            subtitle: 'Aapka personal voice assistant. Sirf aapka. Sirf aapke phone pe.',
-            details: [
-              'Aapki baat phone pe hi samjhi jaati hai. Sirf speech-to-text online hota hai — baaki kuch bhi bahar nahi jaata.',
+            subtitle: 'Call, message, rasta ya search: boliye ya likhiye.',
+            details: const [
+              (Icons.mic_rounded,
+                  'Aapki awaaz text banne ke liye phone ki speech service ko jaati hai, aam taur par Google.'),
+              (Icons.phone_android_rounded,
+                  'Aapka command VANI isi phone mein samajhti hai.'),
+              (Icons.open_in_new_rounded,
+                  'Search, rasta ya message ke shabd us app ko jaate hain, jaise Maps ya WhatsApp.'),
+              (Icons.chat_bubble_rounded,
+                  'Purani baatein isi phone mein rehti hain, jab tak aap na hatayein.'),
             ],
           ),
         1 => _buildText(
             sign: _buildSign(Icons.mic_rounded),
-            title: 'Microphone ki permission',
-            subtitle: 'VANI ko aapki awaaz sunne ki izazat chahiye.',
-            details: ['Sirf tab recording hoti hai jab aap button dabate hain.'],
+            title: 'Mic ki permission',
+            subtitle: 'Aapki baat sunne ke liye VANI ko mic chahiye.',
+            details: const [
+              (Icons.touch_app_rounded,
+                  'Mic tab chalu hota hai jab aap Boliye, koi example ya VANI ka tile dabate hain.'),
+              (Icons.call_rounded,
+                  'Call se pehle VANI khud bhi sunti hai, taaki aap "haan" ya "nahi" bol sakein.'),
+              (Icons.graphic_eq_rounded,
+                  'Mic chalu ho to screen par "Sun rahi hoon" dikhta hai.'),
+              (Icons.verified_user_rounded, 'VANI aapki awaaz save nahi karti.'),
+            ],
             granted: _micGranted,
+            note: _micRefused
+                ? 'Permission nahi mili. Aap likhkar command de sakte hain. Mic baad mein phone ki Settings se chalu ho sakta hai.'
+                : null,
           ),
         // CALL_PHONE is the most sensitive permission VANI requests. State the
         // benefit and the fallback plainly — this text is also what Play
@@ -120,10 +144,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         2 => _buildText(
             sign: _buildSign(Icons.call_rounded),
             title: 'Call ki permission',
-            subtitle: '"Papa ko call karo" — VANI seedha call laga degi.',
-            details: [
-              'Bina is permission ke VANI sirf dialer kholegi, aur aapko green button dabana padega.',
-              'VANI aapke call records kabhi nahi padhti.',
+            subtitle: '"Papa ko call karo" boliye, aur VANI call laga degi.',
+            details: const [
+              (Icons.timer_rounded,
+                  'Call se pehle 5 second milte hain. Tab tak aap Cancel kar sakte hain.'),
+              (Icons.help_rounded,
+                  'Naam pakka na ho to pehle poochegi.'),
+              (Icons.dialpad_rounded,
+                  'Permission na dein to call ka button aapko khud dabana hoga.'),
+              (Icons.group_rounded,
+                  'Naam dhundhne ke liye VANI baad mein Contacts ki permission bhi maangegi.'),
+              (Icons.history_rounded,
+                  'VANI aapke call records nahi padhti.'),
             ],
             granted: _phoneGranted,
           ),
@@ -135,19 +167,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 sign: _buildSign(Icons.check_rounded),
                 title: 'Sab ready hai!',
                 subtitle: 'Boliye dabakar kahiye:',
-                details: [
-                  '"Mummy ko call karo"',
-                  '"Station ka rasta dikhao"',
-                  '"Blinkit pe doodh dhundho"',
+                details: const [
+                  (Icons.lightbulb_rounded, '"Torch jalao"'),
+                  (Icons.call_rounded, '"Mummy ko call karo"'),
+                  (Icons.place_rounded, '"Station ka rasta dikhao"'),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 10),
               // Optional: set VANI as the long-press assistant. Skippable —
               // VANI works fully without it.
               VaniRow(
                 icon: Icons.power_settings_new_rounded,
                 title: 'Power button se kholein',
-                subtitle: "'Default digital assistant app' mein VANI chuniye",
+                subtitle: 'Settings mein VANI ko digital assistant chuniye',
                 onTap: () =>
                     PermissionService.instance.openAssistantSettings(),
               ),
@@ -156,62 +188,86 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       };
 
   Widget _buildSign(IconData icon) => Container(
-        width: 88,
-        height: 88,
+        width: 64,
+        height: 64,
         decoration: BoxDecoration(
           color: look.tint,
-          borderRadius: BorderRadius.circular(25),
+          borderRadius: BorderRadius.circular(20),
         ),
-        child: Icon(icon, color: look.main, size: 46),
+        child: Icon(icon, color: look.main, size: 38),
       );
 
   Widget _buildText({
     required Widget sign,
     required String title,
     required String subtitle,
-    required List<String> details,
+    required List<(IconData, String)> details,
     bool granted = false,
+    String? note,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         sign,
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         Semantics(
           header: true,
           child: Text(
             title,
             style: TextStyle(
               color: look.text,
-              fontSize: 34,
+              fontSize: 32,
               height: 1.15,
               fontWeight: FontWeight.w800,
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text(
           subtitle,
           style: TextStyle(color: look.softText, fontSize: 20, height: 1.35),
         ),
-        const SizedBox(height: 18),
-        for (final detail in details)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: look.panel,
-              borderRadius: BorderRadius.circular(24),
-            ),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
             child: Text(
-              detail,
-              style: TextStyle(color: look.text, fontSize: 19, height: 1.35),
+              note,
+              style: TextStyle(color: look.text, fontSize: 18,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700),
             ),
           ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          decoration: BoxDecoration(
+            color: look.panel,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(children: [
+            for (final (icon, text) in details)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(icon, color: look.main, size: 26),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                            color: look.text, fontSize: 18, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ]),
+        ),
         if (granted)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 14),
             child: Row(children: [
               Icon(Icons.check_circle_rounded, color: look.main, size: 26),
               const SizedBox(width: 10),
@@ -236,7 +292,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           'Shuru karein',
           () => setState(() => _step = _micGranted ? 2 : 1)
         ),
-      1 when _micGranted => ('Aage badhein', () => setState(() => _step = 2)),
+      // Without the mic, typing still works.
+      1 when _micGranted || _micRefused => ('Aage badhein', () => setState(() => _step = 2)),
       1 => ('Mic allow karein', _requestMic),
       2 when _phoneGranted => ('Aage badhein', () => setState(() => _step = 3)),
       2 => ('Call allow karein', _requestPhone),
@@ -247,7 +304,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       label: _isChecking ? 'Rukiye...' : label,
       color: look.main,
       onColor: look.onMain,
-      height: 80,
+      height: 72,
       onTap: _isChecking ? null : onTap,
     );
   }
