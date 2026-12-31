@@ -397,6 +397,34 @@ void main() {
     expect(phone.actions, isEmpty);
   });
 
+  testWidgets('Boliye and Likhiye work on the pages behind the menu',
+      (tester) async {
+    await open(tester);
+    Future<void> openChats() async {
+      await tester.tap(find.byTooltip('Menu'));
+      await wait(tester, 1000);
+      await tester.tap(find.text('Baatein'));
+      await wait(tester, 1000);
+      expect(find.text('Baat dhundhiye'), findsOneWidget);
+    }
+
+    await openChats();
+    await tester.tap(find.text('Boliye'));
+    await wait(tester, 1000);
+    expect(mic.starts, 1);
+    expect(stop, findsOneWidget);
+    mic.heard = 'torch chalu karo';
+    mic.goQuiet();
+    await wait(tester, 2000);
+    expect(phone.actions, ['torch:true']);
+
+    await openChats();
+    await tester.tap(find.text('Likhiye'));
+    await wait(tester, 1000);
+    expect(find.text('Yahan likhiye'), findsOneWidget);
+    expect(mic.starts, 1);
+  });
+
   group('people on the home screen', () {
     const raju = Contact('Raju', '9000000001');
 

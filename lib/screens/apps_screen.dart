@@ -70,7 +70,7 @@ class _AppsScreenState extends State<AppsScreen> {
       title: 'Apps',
       child: installed == null
           ? Center(child: CircularProgressIndicator(color: look.main))
-          : ListView(children: [
+          : ListView(padding: const EdgeInsets.only(bottom: 10), children: [
               for (final isHere in [true, false]) ...[
                 if (vaniApps.any(
                     (a) => installed.contains(a.package) == isHere))

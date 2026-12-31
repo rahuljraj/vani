@@ -24,7 +24,7 @@ class MenuScreen extends StatelessWidget {
 
   Widget _buildMenu(BuildContext context, VaniLanguage language) => VaniPage(
         title: 'Menu',
-        child: ListView(children: [
+        child: ListView(padding: const EdgeInsets.only(bottom: 10), children: [
           VaniRow(
             icon: Icons.chat_bubble_rounded,
             title: tr('Baatein', 'Chats'),

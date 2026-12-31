@@ -90,7 +90,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       title: tr('Baatein', 'Chats'),
       trailing: NewChatButton(onTap: () => widget.onOpen(null)),
       child: Column(children: [
-        SearchBox(tr('Purani baat dhundhiye', 'Search your chats'),
+        SearchBox(tr('Baat dhundhiye', 'Search chats'),
             onChanged: (text) => setState(() => _search = text)),
         const SizedBox(height: 12),
         Expanded(

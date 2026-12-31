@@ -24,6 +24,7 @@ class VaniButton extends StatelessWidget {
     this.border,
     this.borderWidth = 2,
     this.stacked = false,
+    this.toLeft = false,
   });
 
   final String label;
@@ -39,6 +40,9 @@ class VaniButton extends StatelessWidget {
 
   /// The icon above the label, for narrow buttons.
   final bool stacked;
+
+  /// Icon and label start at the left, so that they line up between buttons.
+  final bool toLeft;
 
   @override
   Widget build(BuildContext context) {
@@ -63,9 +67,11 @@ class VaniButton extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: EdgeInsets.symmetric(
-                  horizontal: stacked ? 10 : 20, vertical: 8),
+                  horizontal: stacked ? 10 : toLeft ? 16 : 20, vertical: 8),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
+                alignment:
+                    toLeft ? Alignment.centerLeft : Alignment.center,
                 child: Flex(
                   direction: stacked ? Axis.vertical : Axis.horizontal,
                   children: [
@@ -232,25 +238,37 @@ class PageTop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = VaniLook.of(context);
     return Row(children: [
       SquareButton(Icons.arrow_back_rounded, tr('Wapas', 'Back'), onTap: onBack),
       const SizedBox(width: 12),
       Expanded(
         child: Semantics(
           header: true,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                color: look.text, fontSize: 28, fontWeight: FontWeight.w800),
-          ),
+          child: PageTitle(title),
         ),
       ),
       if (trailing != null) trailing!,
     ]);
   }
+}
+
+/// Shrinks before it is ever cut off.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          text,
+          style: TextStyle(
+              color: VaniLook.of(context).text,
+              fontSize: 28,
+              fontWeight: FontWeight.w800),
+        ),
+      );
 }
 
 class SquareButton extends StatelessWidget {
@@ -303,6 +321,9 @@ class VaniRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = VaniLook.of(context);
+    // With large text there is no room beside the title.
+    final signBelow =
+        sign != null && MediaQuery.textScalerOf(context).scale(10) > 11.5;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -328,7 +349,7 @@ class VaniRow extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: look.text,
@@ -338,16 +359,18 @@ class VaniRow extends StatelessWidget {
                           if (subtitle.isNotEmpty)
                             Text(
                               subtitle,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                   color: look.softText, fontSize: 17),
                             ),
+                          if (signBelow) sign!,
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    sign ??
+                    if (!signBelow)
+                      sign ??
                         (trailing != null
                             ? const SizedBox()
                             : ExcludeSemantics(
@@ -416,6 +439,72 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
+/// Likhiye and Boliye, at the bottom of every page.
+class StartBar extends StatelessWidget {
+  const StartBar({
+    super.key,
+    required this.onType,
+    required this.onTalk,
+    this.talkKey,
+    this.isThinking = false,
+  });
+  final VoidCallback onType;
+  final VoidCallback? onTalk;
+  final Key? talkKey;
+  final bool isThinking;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return Row(children: [
+      SideButton(tr('Likhiye', 'Type'), Icons.keyboard_rounded, onType),
+      const SizedBox(width: 10),
+      Expanded(
+        child: VaniButton(
+          key: talkKey,
+          label: isThinking
+              ? tr('Samajh rahi hoon...', 'Thinking...')
+              : tr('Boliye', 'Speak'),
+          leading: isThinking
+              ? null
+              : VaniV(size: 40, color: look.onMain, dot: look.dotOnMain),
+          color: look.main,
+          onColor: look.onMain,
+          height: 88,
+          fontSize: 25,
+          onTap: onTalk,
+        ),
+      ),
+    ]);
+  }
+}
+
+/// A narrow button beside Boliye.
+class SideButton extends StatelessWidget {
+  const SideButton(this.label, this.icon, this.onTap, {super.key});
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return SizedBox(
+      width: 84,
+      child: VaniButton(
+        label: label,
+        leading: Icon(icon, color: look.text, size: 30),
+        stacked: true,
+        color: look.panel,
+        onColor: look.text,
+        height: 88,
+        fontSize: 17,
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
 /// A page behind the menu.
 class VaniPage extends StatelessWidget {
   const VaniPage(
@@ -424,22 +513,37 @@ class VaniPage extends StatelessWidget {
   final Widget child;
   final Widget? trailing;
 
+  /// Closes the pages and starts a command. Set by the home screen.
+  static void Function({required bool byTyping})? onStart;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: VaniLook.of(context).background,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Column(children: [
-              PageTop(title,
-                  onBack: () => Navigator.maybePop(context),
-                  trailing: trailing),
-              const SizedBox(height: 16),
-              Expanded(child: child),
-            ]),
-          ),
+  Widget build(BuildContext context) {
+    final start = onStart;
+    // The keyboard needs the room.
+    final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Scaffold(
+      backgroundColor: VaniLook.of(context).background,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Column(children: [
+            PageTop(title,
+                onBack: () => Navigator.maybePop(context), trailing: trailing),
+            const SizedBox(height: 16),
+            Expanded(child: child),
+            if (start != null && !hasKeyboard)
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 20),
+                child: StartBar(
+                  onType: () => start(byTyping: true),
+                  onTalk: () => start(byTyping: false),
+                ),
+              ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class NewChatButton extends StatelessWidget {
@@ -483,13 +587,22 @@ Future<bool> confirmDelete(
               style:
                   TextStyle(color: look.softText, fontSize: 19, height: 1.35)),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(tr('Rehne dijiye', 'Keep'), style: style(look.text, 19)),
+            VaniButton(
+              label: tr('Hatayein', 'Delete'),
+              color: VaniLook.cancel,
+              onColor: VaniLook.onCancel,
+              height: 60,
+              fontSize: 20,
+              onTap: () => Navigator.pop(context, true),
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(tr('Hatayein', 'Delete'), style: style(look.danger, 19)),
+            const SizedBox(height: 10),
+            VaniButton(
+              label: tr('Rehne dijiye', 'Keep'),
+              color: look.panel,
+              onColor: look.text,
+              height: 60,
+              fontSize: 20,
+              onTap: () => Navigator.pop(context, false),
             ),
           ],
         ),

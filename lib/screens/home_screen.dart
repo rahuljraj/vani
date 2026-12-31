@@ -73,11 +73,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     People.instance.load();
     _chats.load();
     _checkAutoListen();
+    VaniPage.onStart = _startFromPage;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (VaniPage.onStart == _startFromPage) VaniPage.onStart = null;
     _router.calls.leftApp(AppLifecycleState.detached);
     _textCtrl.dispose();
     super.dispose();
@@ -190,6 +192,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       if (_chats.current == null) _inChat = false;
     });
+  }
+
+  /// Likhiye or Boliye on a page behind the menu.
+  void _startFromPage({required bool byTyping}) {
+    final home = ModalRoute.of(context);
+    Navigator.popUntil(context, (route) => route == home);
+    byTyping ? _startTyping() : _startListening();
   }
 
   /// From the list of old chats.
@@ -441,15 +450,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SquareButton(Icons.menu_rounded, 'Menu', onTap: _openMenu),
       const SizedBox(width: 12),
       Expanded(
-        child: Text(
-          isHome ? _greeting() : VaniStrings.appName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: isHome
-              ? TextStyle(color: look.softText, fontSize: 20)
-              : TextStyle(
-                  color: look.text, fontSize: 28, fontWeight: FontWeight.w800),
-        ),
+        child: isHome
+            ? Text(
+                _greeting(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: look.softText, fontSize: 20),
+              )
+            : const PageTitle(VaniStrings.appName),
       ),
       if (!isHome && !hasCall)
         NewChatButton(onTap: () => _goHome(forget: true)),
@@ -465,7 +473,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             color: look.panel,
             onColor: look.text,
             height: 60,
-            fontSize: 21,
+            fontSize: 20,
+            toLeft: true,
             onTap: onTap,
           ),
         );
@@ -520,38 +529,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           SectionTitle(tr('Aapke log', 'Your people')),
           ValueListenableBuilder<List<Contact>>(
             valueListenable: People.instance.list,
-            builder: (_, people, __) => Wrap(
-              spacing: 6,
-              runSpacing: 12,
-              children: [
-                for (final c in people)
-                  _buildPerson(
-                    look,
-                    Text(
-                      c.name.characters.first.toUpperCase(),
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        color: look.text,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
+            builder: (_, people, __) => LayoutBuilder(builder: (_, box) {
+              final width = box.maxWidth / 4; // Four in a row.
+                return Wrap(
+                runSpacing: 12,
+                children: [
+                  for (final c in people)
+                    _buildPerson(
+                      look,
+                      Text(
+                        c.name.characters.first.toUpperCase(),
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          color: look.text,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
+                      c.name,
+                      tr('${c.name} ko call karo', 'Call ${c.name}'),
+                      () => _callPerson(c),
+                      look.tint,
+                      width,
                     ),
-                    c.name,
-                    tr('${c.name} ko call karo', 'Call ${c.name}'),
-                    () => _callPerson(c),
-                    look.tint,
-                  ),
-                if (people.length < People.most)
-                  _buildPerson(
-                    look,
-                    Icon(Icons.add_rounded, color: look.text, size: 32),
-                    tr('Jodein', 'Add'),
-                    tr('Apne log jodein', 'Add your people'),
-                    () => _openPage('/people'),
-                    look.panel,
-                  ),
-              ],
-            ),
+                  if (people.length < People.most)
+                    _buildPerson(
+                      look,
+                      Icon(Icons.add_rounded, color: look.text, size: 32),
+                      tr('Jodein', 'Add'),
+                      tr('Apne log jodein', 'Add your people'),
+                      () => _openPage('/people'),
+                      look.panel,
+                      width,
+                    ),
+                ],
+              );
+            }),
           ),
           const SizedBox(height: 12),
           SectionTitle(tr('Aapke kaam', 'Quick tasks')),
@@ -568,7 +581,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildPerson(VaniLook look, Widget inside, String name, String label,
-          VoidCallback onTap, Color color) =>
+          VoidCallback onTap, Color color, double width) =>
       Semantics(
         button: true,
         label: label,
@@ -578,7 +591,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: SizedBox(
-            width: 80,
+            width: width,
             child: Column(children: [
               Container(
                 width: 66,
@@ -588,14 +601,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: inside,
               ),
               const SizedBox(height: 6),
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: look.text,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textScaler: MediaQuery.textScalerOf(context)
+                      .clamp(maxScaleFactor: 1.2),
+                  style: TextStyle(
+                    color: look.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ]),
@@ -678,7 +696,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: look.tint,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+          bottomLeft: Radius.circular(28),
+          bottomRight: Radius.circular(6),
+        ),
       ),
       child: Text(
         heardNothing ? tr('Jaise: "$_example"', 'Like: "$_example"') : _hearing,
@@ -779,20 +802,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ]);
     }
 
-    Widget side(String label, IconData icon, VoidCallback onTap) => SizedBox(
-          width: 84,
-          child: VaniButton(
-            label: label,
-            leading: Icon(icon, color: look.text, size: 30),
-            stacked: true,
-            color: look.panel,
-            onColor: look.text,
-            height: 88,
-            fontSize: 17,
-            onTap: onTap,
-          ),
-        );
-    final type = side(tr('Likhiye', 'Type'), Icons.keyboard_rounded, _startTyping);
+    final type =
+        SideButton(tr('Likhiye', 'Type'), Icons.keyboard_rounded, _startTyping);
 
     if (_state == VaniState.listening) {
       return Row(children: [
@@ -820,36 +831,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(width: 8),
-        side(tr('Roko', 'Stop'), Icons.close_rounded, _cancelListening),
+        SideButton(tr('Roko', 'Stop'), Icons.close_rounded, _cancelListening),
       ]);
     }
 
-    final isThinking = _state == VaniState.thinking;
     return Column(children: [
       if (_state == VaniState.speaking) ...[
         _buildCue(look.main, look.text, Icons.volume_up_rounded,
             tr('VANI bol rahi hai', 'VANI is speaking'), ''),
         const SizedBox(height: 8),
       ],
-      Row(children: [
-        type,
-        const SizedBox(width: 10),
-        Expanded(
-          child: VaniButton(
-            key: const Key('talk'),
-            label: isThinking ? tr('Samajh rahi hoon...',
-                'Thinking...') : tr('Boliye', 'Speak'),
-            leading: isThinking
-                ? null
-                : VaniV(size: 40, color: look.onMain, dot: look.dotOnMain),
-            color: look.main,
-            onColor: look.onMain,
-            height: 88,
-            fontSize: 25,
-            onTap: onMic,
-          ),
-        ),
-      ]),
+      StartBar(
+        talkKey: const Key('talk'),
+        isThinking: _state == VaniState.thinking,
+        onType: _startTyping,
+        onTalk: onMic,
+      ),
     ]);
   }
 
@@ -899,6 +896,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         },
       );
 
+  /// A small screen, or large text: only what is needed for a call.
+  static bool _isTight(BuildContext context, BoxConstraints box) =>
+      box.maxHeight < 560 ||
+      box.maxHeight / MediaQuery.textScalerOf(context).scale(1) < 400;
+
   void _cancelCall() => _router.calls.cancel(CallStop.cancelButton);
 
   // ── Waiting call ────────────────────────────────
@@ -910,116 +912,122 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final onCard = call.needsYes ? VaniLook.onAsk : VaniLook.onCard;
     final accent = call.needsYes ? VaniLook.card : VaniLook.count;
     return LayoutBuilder(
-      builder: (_, box) => Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (said != null && box.maxHeight > 620) ...[
-            Align(
-              alignment: Alignment.centerRight,
-              child: _buildSaid(look, said, maxLines: 1),
-            ),
-            const Spacer(),
-          ],
-          Flexible(
-            flex: 100,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-              decoration: BoxDecoration(
-                color: call.needsYes ? VaniLook.ask : VaniLook.card,
-                borderRadius: BorderRadius.circular(36),
+      builder: (context, box) {
+        final isTight = _isTight(context, box);
+        final gap = SizedBox(height: isTight ? 6 : 12);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (said != null && box.maxHeight > 620) ...[
+              Align(
+                alignment: Alignment.centerRight,
+                child: _buildSaid(look, said, maxLines: 1),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(children: [
-                        Text(
-                          call.question,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: onCard, fontSize: 20),
-                        ),
-                        const SizedBox(height: 6),
-                        SizedBox(
-                          width: double.infinity,
-                          child: Text(
-                            call.name,
+              const Spacer(),
+            ],
+            Flexible(
+              flex: 100,
+              child: Container(
+                padding: isTight
+                    ? const EdgeInsets.fromLTRB(16, 12, 16, 12)
+                    : const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                decoration: BoxDecoration(
+                  color: call.needsYes ? VaniLook.ask : VaniLook.card,
+                  borderRadius: BorderRadius.circular(36),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(children: [
+                          Text(
+                            call.question,
                             textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: onCard, fontSize: 20),
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Text(
+                              call.name,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: onCard,
+                                fontSize: isTight ? 30 : 36,
+                                height: 1.15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    if (!call.needsYes) ...[
+                      SizedBox(
+                        height: isTight ? 52 : 104,
+                        child: FittedBox(
+                          child: Text(
+                            seconds == null ? ' ' : '$seconds',
                             style: TextStyle(
-                              color: onCard,
-                              fontSize: 36,
-                              height: 1.15,
-                              fontWeight: FontWeight.w700,
+                              color: accent,
+                              fontSize: 88,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                      ]),
-                    ),
-                  ),
-                  if (!call.needsYes) ...[
-                    SizedBox(
-                      height: box.maxHeight > 560 ? 104 : 60,
-                      child: FittedBox(
-                        child: Text(
-                          seconds == null ? ' ' : '$seconds',
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 88,
-                            height: 1.1,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
                       ),
+                      _buildTimeLeft(look, seconds),
+                    ],
+                    gap,
+                    _buildCallMic(
+                      accent,
+                      onCard,
+                      say: call.needsYes
+                          ? tr('"Haan" ya "nahi" boliye', 'Say "yes" or "no"')
+                          : tr('Rokna ho to "nahi" boliye', 'Say "no" to stop'),
+                      tap: tr('Button dabaiye', 'Tap a button'),
                     ),
-                    _buildTimeLeft(look, seconds),
+                    gap,
+                    if (call.needsYes)
+                      VaniButton(
+                        label: tr('Haan, call karo', 'Yes, call'),
+                        icon: Icons.call_rounded,
+                        color: accent,
+                        onColor: VaniLook.onCard,
+                        onTap: _router.calls.confirm,
+                      )
+                    else
+                      VaniButton(
+                        label: tr('Abhi call karo', 'Call now'),
+                        icon: Icons.call_rounded,
+                        color: VaniLook.card,
+                        onColor: onCard,
+                        border: accent,
+                        height: isTight ? 52 : 60,
+                        fontSize: 20,
+                        onTap: _router.calls.confirm,
+                      ),
+                    gap,
+                    VaniButton(
+                      label: 'Cancel',
+                      icon: Icons.close_rounded,
+                      color: VaniLook.cancel,
+                      onColor: VaniLook.onCancel,
+                      height: isTight ? 64 : 96,
+                      fontSize: 30,
+                      onTap: _cancelCall,
+                    ),
                   ],
-                  const SizedBox(height: 12),
-                  _buildCallMic(
-                    accent,
-                    onCard,
-                    say: call.needsYes
-                        ? tr('"Haan" ya "nahi" boliye', 'Say "yes" or "no"')
-                        : tr('Rokna ho to "nahi" boliye', 'Say "no" to stop'),
-                    tap: tr('Button dabaiye', 'Tap a button'),
-                  ),
-                  const SizedBox(height: 12),
-                  if (call.needsYes)
-                    VaniButton(
-                      label: tr('Haan, call karo', 'Yes, call'),
-                      icon: Icons.call_rounded,
-                      color: accent,
-                      onColor: VaniLook.onCard,
-                      onTap: _router.calls.confirm,
-                    )
-                  else
-                    VaniButton(
-                      label: tr('Abhi call karo', 'Call now'),
-                      icon: Icons.call_rounded,
-                      color: VaniLook.card,
-                      onColor: onCard,
-                      border: accent,
-                      height: 60,
-                      fontSize: 20,
-                      onTap: _router.calls.confirm,
-                    ),
-                  const SizedBox(height: 12),
-                  VaniButton(
-                    label: 'Cancel',
-                    icon: Icons.close_rounded,
-                    color: VaniLook.cancel,
-                    onColor: VaniLook.onCancel,
-                    height: box.maxHeight > 560 ? 96 : 72,
-                    fontSize: 30,
-                    onTap: _cancelCall,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -1047,83 +1055,89 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ── Several people fit the name ─────────────────
   // The names scroll if they have to. The buttons never do.
   Widget _buildCallChoices(VaniLook look, PendingCall call) {
-    return Column(children: [
-      Expanded(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                call.question,
-                style: TextStyle(
-                  color: look.text,
-                  fontSize: 32,
-                  height: 1.15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                tr('Dabaiye, ya boliye "pehla", "doosra"',
-                    'Tap, or say "first", "second"'),
-                style: TextStyle(color: look.softText, fontSize: 18),
-              ),
-              const SizedBox(height: 14),
-              for (final (i, contact) in call.choices.indexed) ...[
-                _buildContact(look, i, contact),
-                const SizedBox(height: 10),
-              ],
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 4),
-      if (call.hasMore) ...[
-        VaniButton(
-          label: tr('Koi aur', 'Someone else'),
-          color: look.background,
-          onColor: look.text,
-          border: look.softText,
-          height: 56,
-          fontSize: 20,
-          onTap: _router.calls.showMore,
-        ),
-        const SizedBox(height: 12),
-      ],
-      Row(children: [
-        SizedBox(
-          width: 100,
-          child: VaniButton(
-            label: 'Cancel',
-            icon: Icons.close_rounded,
-            stacked: true,
-            color: VaniLook.cancel,
-            onColor: VaniLook.onCancel,
-            height: 80,
-            fontSize: 20,
-            onTap: _cancelCall,
-          ),
-        ),
-        const SizedBox(width: 12),
+    final more = VaniButton(
+      label: tr('Koi aur', 'Someone else'),
+      color: look.background,
+      onColor: look.text,
+      border: look.softText,
+      height: 56,
+      fontSize: 20,
+      onTap: _router.calls.showMore,
+    );
+    return LayoutBuilder(builder: (context, box) {
+      final isTight = box.maxHeight /
+              MediaQuery.textScalerOf(context).scale(1) <
+          520;
+      return Column(children: [
         Expanded(
-          child: Container(
-            height: 80,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: look.main,
-              borderRadius: BorderRadius.circular(40),
-            ),
-            child: _buildCallMic(
-              look.dotOnMain,
-              look.onMain,
-              say: tr('Naam boliye', 'Say the name'),
-              tap: tr('Naam par tap kijiye', 'Tap a name'),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  call.question,
+                  style: TextStyle(
+                    color: look.text,
+                    fontSize: isTight ? 24 : 32,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (!isTight) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    tr('Dabaiye, ya boliye "pehla", "doosra"',
+                        'Tap, or say "first", "second"'),
+                    style: TextStyle(color: look.softText, fontSize: 18),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                for (final (i, contact) in call.choices.indexed) ...[
+                  _buildContact(look, i, contact),
+                  const SizedBox(height: 10),
+                ],
+                if (isTight && call.hasMore) more,
+              ],
             ),
           ),
         ),
-      ]),
-    ]);
+        const SizedBox(height: 4),
+        if (!isTight && call.hasMore) ...[more, const SizedBox(height: 12)],
+        Row(children: [
+          SizedBox(
+            width: 100,
+            child: VaniButton(
+              label: 'Cancel',
+              icon: Icons.close_rounded,
+              stacked: true,
+              color: VaniLook.cancel,
+              onColor: VaniLook.onCancel,
+              height: isTight ? 68 : 80,
+              fontSize: 20,
+              onTap: _cancelCall,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              height: isTight ? 68 : 80,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: look.main,
+                borderRadius: BorderRadius.circular(40),
+              ),
+              child: _buildCallMic(
+                look.dotOnMain,
+                look.onMain,
+                say: tr('Naam boliye', 'Say the name'),
+                tap: tr('Naam par tap kijiye', 'Tap a name'),
+              ),
+            ),
+          ),
+        ]),
+      ]);
+    });
   }
 
   Widget _buildContact(VaniLook look, int i, Contact contact) => Material(

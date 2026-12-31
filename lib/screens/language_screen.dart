@@ -22,7 +22,7 @@ class LanguageScreen extends StatelessWidget {
       valueListenable: Words.language,
       builder: (_, chosen, __) => VaniPage(
         title: tr('Bhasha', 'Language'),
-        child: ListView(children: [
+        child: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
           Text(
             tr('VANI kis bhasha mein baat kare?',
                 'Which language should VANI use?'),
