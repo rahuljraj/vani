@@ -464,7 +464,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             icon: icon,
             color: look.panel,
             onColor: look.text,
-            height: 68,
+            height: 60,
             fontSize: 21,
             onTap: onTap,
           ),
@@ -480,12 +480,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             tr('Kya karun\naapke liye?', 'What can I\ndo for you?'),
             style: TextStyle(
               color: look.text,
-              fontSize: 42,
+              fontSize: 37,
               height: 1.1,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Material(
             color: look.tint,
             borderRadius: BorderRadius.circular(28),
@@ -494,7 +494,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onTap: _startListening,
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 20, vertical: 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -515,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SectionTitle(tr('Aapke log', 'Your people')),
           ValueListenableBuilder<List<Contact>>(
             valueListenable: People.instance.list,
@@ -552,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SectionTitle(tr('Aapke kaam', 'Quick tasks')),
           Row(children: [example(0), const SizedBox(width: 10), example(1)]),
           const SizedBox(height: 10),
@@ -580,8 +581,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             width: 80,
             child: Column(children: [
               Container(
-                width: 72,
-                height: 72,
+                width: 66,
+                height: 66,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                 child: inside,

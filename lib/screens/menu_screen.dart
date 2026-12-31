@@ -44,7 +44,7 @@ class MenuScreen extends StatelessWidget {
           VaniRow(
             icon: Icons.grid_view_rounded,
             title: 'Apps',
-            subtitle: tr('VANI kaunse apps chalati hai', 'Which apps VANI can use'),
+            subtitle: tr('VANI ke kaam ke apps', 'Apps VANI can use'),
             onTap: () => Navigator.pushNamed(context, '/apps'),
           ),
           VaniRow(
