@@ -5,7 +5,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/words.dart';
+import '../services/account_service.dart';
 import '../services/chat_store.dart';
+import 'account_screen.dart';
 import 'chats_screen.dart';
 import 'language_screen.dart';
 import 'vani_widgets.dart';
@@ -56,6 +58,21 @@ class MenuScreen extends StatelessWidget {
               MaterialPageRoute<void>(builder: (_) => const LanguageScreen()),
             ),
           ),
+          if (AccountService.instance.isAvailable)
+            ValueListenableBuilder<Account?>(
+              valueListenable: AccountService.instance.account,
+              builder: (_, account, __) => VaniRow(
+                icon: Icons.account_circle_rounded,
+                title: 'Account',
+                subtitle: account?.email ??
+                    tr('Login nahi hai', 'Not logged in'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => const AccountScreen()),
+                ),
+              ),
+            ),
         ]),
       );
 }

@@ -4,11 +4,14 @@
 // listens there, so what was said before stays in view. Only a question about a
 // call takes its place.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/words.dart';
 import '../core/constants.dart';
 import '../core/vani_look.dart';
 import '../models/vani_intent.dart';
+import '../services/account_service.dart';
 import '../services/actions/action_router.dart';
 import '../services/app_deep_links.dart';
 import '../services/app_registry.dart';
@@ -17,9 +20,11 @@ import '../services/call_flow.dart';
 import '../services/chat_store.dart';
 import '../services/contacts_service.dart';
 import '../services/intent_service.dart';
+import '../services/login_ask.dart';
 import '../services/people.dart';
 import '../services/permission_service.dart';
 import '../services/tts_service.dart';
+import 'login_screen.dart';
 import 'menu_screen.dart';
 import 'vani_widgets.dart';
 
@@ -72,7 +77,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _router.onStatus = _reply;
     People.instance.load();
     _chats.load();
+    AccountService.instance.load();
     _checkAutoListen();
+    _askSoon(); // Android may have closed VANI since the last command.
     VaniPage.onStart = _startFromPage;
   }
 
@@ -91,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       ContactsService.instance.refresh();
       _checkAutoListen();
+      _askSoon();
     } else {
       if (_state == VaniState.thinking) _dropCommand();
       _router.calls.leftApp(state);
@@ -103,7 +111,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pending = await PermissionService.instance.consumeAutoListen();
     if (!pending || !mounted) return;
     if (_state == VaniState.listening) return;
-    _startListening();
+    _startFromPage(byTyping: false); // The mic must not open behind a page.
+  }
+
+  // ── Login ───────────────────────────────────────
+  /// Runs a command that has been worked out. Never waits for the internet.
+  Future<void> _execute(VaniIntent intent) async {
+    final worked = await _router.execute(intent);
+    _afterCommand(worked, package: intent.parameters['package']);
+  }
+
+  void _afterCommand(bool worked, {String? package}) {
+    unawaited(_markActive());
+    if (!worked) return;
+    unawaited(LoginAsk.instance.commandWorked(package: package));
+    // Most commands open another app. Then this waits until the user is back.
+    _askSoon();
+  }
+
+  Future<void> _markActive() async {
+    if (!await AccountService.instance.markActive()) return;
+    // The account was deleted on another phone, and with it the chats here.
+    unawaited(LoginAsk.instance.rest());
+    if (!mounted) return;
+    setState(() {
+      _inChat = _inChat || _isQuiet;
+      _chats.add(outcomeText(Outcome.deleted), isUser: false);
+    });
+  }
+
+  /// After a moment, so that an app or a call that is just opening comes first.
+  void _askSoon() {
+    if (AccountService.instance.isAvailable) {
+      Future<void>.delayed(const Duration(milliseconds: 1500), _askLogin);
+    }
+  }
+
+  /// Nothing is going on, and the user can see the home screen or the chat.
+  bool get _isQuiet =>
+      mounted &&
+      _state == VaniState.idle &&
+      !_micBusy &&
+      _textCtrl.text.isEmpty &&
+      MediaQuery.viewInsetsOf(context).bottom == 0 && // No keyboard.
+      _pendingChoice == null &&
+      _router.calls.pending.value == null &&
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+          AppLifecycleState.resumed &&
+      ModalRoute.of(context)!.isCurrent;
+
+  Future<void> _askLogin() async {
+    if (!_isQuiet || !await LoginAsk.instance.isDue()) return;
+    if (await PermissionService.instance.isInCall()) return;
+    if (!mounted || !_isQuiet) return;
+    unawaited(LoginAsk.instance.rest());
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => const LoginScreen(isAsked: true)));
+    // The command from before the login was the first one of today.
+    unawaited(_markActive());
   }
 
   /// Adds what VANI says to the conversation, once.
@@ -319,6 +386,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (isCurrent() && _state == VaniState.speaking) {
       setState(() => _state = VaniState.idle);
     }
+    _afterCommand(_router.calls.wasPlaced);
   }
 
   Future<void> processText(String text) async {
@@ -352,10 +420,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // For a call, wait for the saved name. The heard one may be wrong.
     if (intent.actionCode != 'phone_dial') _reply(intent.speakText);
 
-    await _router.execute(intent);
+    await _execute(intent);
 
     // The user may have started a new command meanwhile. Leave that alone.
     if (isCurrent() && _state == VaniState.speaking) {
+      setState(() => _state = VaniState.idle);
+    }
+  }
+
+  Future<void> _runChoice(VaniIntent intent) async {
+    final command = _command;
+    setState(() => _state = VaniState.speaking);
+    await _execute(intent);
+    if (mounted && command == _command && _state == VaniState.speaking) {
       setState(() => _state = VaniState.idle);
     }
   }
@@ -373,7 +450,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final i = names.indexOf(label);
       if (i >= 0 && i < pkgs.length) {
         final uri = AppDeepLinks.searchUri(pkgs[i], item);
-        _router.execute(VaniIntent(
+        _runChoice(VaniIntent(
           type: IntentType.orderFood,
           app: AppTarget.none,
           parameters: {

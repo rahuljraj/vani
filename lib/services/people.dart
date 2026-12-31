@@ -52,6 +52,8 @@ class People {
           if (!ContactsService.sameNumber(c.number, contact.number)) c,
       ]);
 
+  Future<void> clear() => _save(const []);
+
   Future<void> _save(List<Contact> people) async {
     list.value = people;
     try {

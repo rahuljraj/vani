@@ -571,41 +571,130 @@ class NewChatButton extends StatelessWidget {
   }
 }
 
+/// The top of a page that explains something: a sign, a title, and lines with
+/// an icon each.
+class VaniIntro extends StatelessWidget {
+  const VaniIntro({
+    super.key,
+    required this.sign,
+    required this.title,
+    required this.subtitle,
+    required this.details,
+    this.note,
+  });
+  final Widget sign;
+  final String title, subtitle;
+  final List<(IconData, String)> details;
+
+  /// Something that just went wrong.
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    final note = this.note;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        sign,
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: TextStyle(
+              color: look.text,
+              fontSize: 32,
+              height: 1.15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          subtitle,
+          style: TextStyle(color: look.softText, fontSize: 20, height: 1.35),
+        ),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Text(
+              note,
+              style: TextStyle(color: look.text, fontSize: 18,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          decoration: BoxDecoration(
+            color: look.panel,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(children: [
+            for (final (icon, text) in details)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(icon, color: look.main, size: 26),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                            color: look.text, fontSize: 18, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ]),
+        ),
+      ],
+    );
+  }
+}
+
 /// True only if the user taps the delete button.
 Future<bool> confirmDelete(
-    BuildContext context, String title, String text) async {
+        BuildContext context, String title, String text) async =>
+    await askChoice(context, title, text, [
+      (tr('Hatayein', 'Delete'), true),
+      (tr('Rehne dijiye', 'Keep'), false),
+    ]) ==
+    0;
+
+/// The number of the button the user taps, or null. Buttons that delete
+/// something are red.
+Future<int?> askChoice(BuildContext context, String title, String text,
+    List<(String, bool)> buttons) {
   final look = VaniLook.of(context);
-  TextStyle style(Color color, double size) =>
-      TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w700);
-  return await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: look.background,
-          scrollable: true,
-          title: Text(title, style: style(look.text, 24)),
-          content: Text(text,
-              style:
-                  TextStyle(color: look.softText, fontSize: 19, height: 1.35)),
-          actions: [
-            VaniButton(
-              label: tr('Hatayein', 'Delete'),
-              color: VaniLook.cancel,
-              onColor: VaniLook.onCancel,
-              height: 60,
-              fontSize: 20,
-              onTap: () => Navigator.pop(context, true),
-            ),
-            const SizedBox(height: 10),
-            VaniButton(
-              label: tr('Rehne dijiye', 'Keep'),
-              color: look.panel,
-              onColor: look.text,
-              height: 60,
-              fontSize: 20,
-              onTap: () => Navigator.pop(context, false),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  return showDialog<int>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: look.background,
+      scrollable: true,
+      title: Text(title,
+          style: TextStyle(
+              color: look.text, fontSize: 24, fontWeight: FontWeight.w700)),
+      content: Text(text,
+          style: TextStyle(color: look.softText, fontSize: 19, height: 1.35)),
+      actions: [
+        for (final (i, (label, deletes)) in buttons.indexed) ...[
+          if (i > 0) const SizedBox(height: 10),
+          VaniButton(
+            label: label,
+            color: deletes ? VaniLook.cancel : look.panel,
+            onColor: deletes ? VaniLook.onCancel : look.text,
+            height: 60,
+            fontSize: 20,
+            onTap: () => Navigator.pop(context, i),
+          ),
+        ],
+      ],
+    ),
+  );
 }

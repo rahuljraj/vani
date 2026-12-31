@@ -16,6 +16,11 @@ import '../app_deep_links.dart';
 import '../call_flow.dart';
 import 'torch_action.dart';
 
+/// One command that is being carried out.
+class _Run {
+  bool failed = false;
+}
+
 class ActionRouter {
   final _log      = Logger();
   final MapsAction _maps;
@@ -45,6 +50,8 @@ class ActionRouter {
 
   /// Speak [message] and push the same text to the screen, so voice and
   /// display never disagree. False if it couldn't be spoken.
+  _Run _run = _Run();
+
   Future<bool> _say(String message) async {
     onStatus?.call(message);
     return TtsService.instance.speak(message);
@@ -82,13 +89,20 @@ class ActionRouter {
 
   /// v1.1 reliability bar: every route ends in the right action OR a spoken
   /// graceful failure. Nothing fails silently, nothing crashes the flow.
-  Future<void> execute(VaniIntent intent) async {
+  ///
+  /// True if the action worked.
+  Future<bool> execute(VaniIntent intent) async {
+    // A newer command may start while this one still speaks.
+    final run = _run = _Run();
     try {
       await _execute(intent);
+      return !run.failed &&
+          (intent.actionCode != 'phone_dial' || calls.wasPlaced);
     } catch (e, st) {
       _log.e('❌ Action failed: ${intent.actionCode}: $e\n$st');
       await _say(tr('Kuch gadbad ho gayi. Dobara try karein?',
           'Something went wrong. Please try again.'));
+      return false;
     }
   }
 
@@ -150,14 +164,17 @@ class ActionRouter {
       case AppTarget.whatsapp:   await _handleWhatsApp(intent);
       case AppTarget.youtube:    await _handleYouTube(intent);
       case AppTarget.amazon:     await _handleAmazon(intent);
-      case AppTarget.none:       break;
+      case AppTarget.none:       _run.failed = true; // Nothing was done.
       default:
         _log.w('App not yet integrated: ${intent.app}');
-        await _say(tr('Yeh app abhi connect nahi hai. Jaldi aayega!',
+        await _speakFail(tr('Yeh app abhi connect nahi hai. Jaldi aayega!',
             'This app isn\'t connected yet. Coming soon!'));
     }
   }
-  Future<void> _speakFail(String message) => _say(message);
+  Future<void> _speakFail(String message) {
+    _run.failed = true;
+    return _say(message);
+  }
  
 
   /// Deep-link search chain:

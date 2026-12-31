@@ -126,7 +126,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             subtitle: 'Aapki baat sunne ke liye VANI ko mic chahiye.',
             details: const [
               (Icons.touch_app_rounded,
-                  'Mic tab chalu hota hai jab aap Boliye, koi example ya VANI ka tile dabate hain.'),
+                  'Mic tab chalu hota hai jab aap Boliye, koi example ya VANI ka tile dabate hain, ya power button se VANI kholte hain.'),
               (Icons.call_rounded,
                   'Call se pehle VANI khud bhi sunti hai, taaki aap "haan" ya "nahi" bol sakein.'),
               (Icons.graphic_eq_rounded,
@@ -208,62 +208,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        sign,
-        const SizedBox(height: 16),
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              color: look.text,
-              fontSize: 32,
-              height: 1.15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          subtitle,
-          style: TextStyle(color: look.softText, fontSize: 20, height: 1.35),
-        ),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(
-              note,
-              style: TextStyle(color: look.text, fontSize: 18,
-                  height: 1.35,
-                  fontWeight: FontWeight.w700),
-            ),
-          ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          decoration: BoxDecoration(
-            color: look.panel,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(children: [
-            for (final (icon, text) in details)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(icon, color: look.main, size: 26),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        text,
-                        style: TextStyle(
-                            color: look.text, fontSize: 18, height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ]),
+        VaniIntro(
+          sign: sign,
+          title: title,
+          subtitle: subtitle,
+          details: details,
+          note: note,
         ),
         if (granted)
           Padding(

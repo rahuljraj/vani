@@ -112,6 +112,10 @@ class CallFlow {
   /// The contacts permission question covers the app. That isn't leaving it.
   bool _findingContact = false;
 
+  /// The phone app really opened for the last call.
+  bool get wasPlaced => _wasPlaced;
+  bool _wasPlaced = false;
+
   Completer<CallStop>? _stop;
   Completer<void>? _yes;
   Completer<Contact>? _pick;
@@ -174,6 +178,7 @@ class CallFlow {
     }
     final stop = _stop = Completer<CallStop>();
     final done = _done = Completer<void>();
+    _wasPlaced = false;
     try {
       await work(stop);
     } finally {
@@ -518,6 +523,7 @@ class CallFlow {
   Future<void> _place(_Target target, Completer<CallStop> stop) async {
     final ok = await _call.dialNumber(target.number,
         stillWanted: () => !stop.isCompleted);
+    _wasPlaced = ok;
     if (stop.isCompleted && !ok) return _sayStopped(await stop.future);
     pending.value = null;
     if (!ok) await say(tr('Phone app nahi khul paya.',

@@ -150,6 +150,9 @@ class FakePhone {
   /// Contact name to number.
   final Map<String, String> contacts;
 
+  /// A call is ringing or running.
+  bool isInCall = false;
+
   /// Holds back the list of contacts until it completes.
   Completer<void>? contactsGate;
 
@@ -237,6 +240,10 @@ class FakePhone {
         final pending = autoListen;
         autoListen = false;
         return pending;
+      case 'isInCall':
+        return isInCall;
+      case 'appVersion':
+        return '1.1.0';
       case 'isAppInstalled':
         return apps.containsKey(args['packageName']);
       case 'setTorch':
