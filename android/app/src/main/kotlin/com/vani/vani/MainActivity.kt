@@ -62,6 +62,14 @@ class MainActivity : FlutterActivity() {
                     autoListenPending = false
                     result.success(pending)
                 }
+                "appVersion" -> {
+                    result.success(
+                        packageManager.getPackageInfo(packageName, 0).versionName)
+                }
+                "isInCall" -> {
+                    val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                    result.success(audio.mode != android.media.AudioManager.MODE_NORMAL)
+                }
                 "isAppInstalled" -> {
                     val packageName = call.argument<String>("packageName") ?: ""
                     result.success(isPackageInstalled(packageName))

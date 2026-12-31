@@ -17,6 +17,14 @@ class VaniPackages {
   static const flipkart  = 'com.flipkart.android';
   static const phonePe   = 'com.phonepe.app';
   static const gpay      = 'com.google.android.apps.nbu.paisa.user';
+
+  /// Uber, Ola, Rapido and Namma Yatri.
+  static const rides = {
+    'com.ubercab',
+    'com.olacabs.customer',
+    'com.rapido.passenger',
+    'in.juspay.nammayatri',
+  };
 }
 
 class VaniDurations {

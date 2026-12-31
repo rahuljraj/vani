@@ -176,6 +176,27 @@ void main() {
     });
   });
 
+  test('says whether a command worked', () async {
+    final router =
+        ActionRouter(call: usedCall, maps: usedMaps, whatsapp: usedWhatsapp);
+    Future<bool> run(String command, [String reply = '']) {
+      audio.replies.add(reply);
+      return router.execute(FastIntentEngine.tryMatch(command)!);
+    }
+
+    expect(await run('mummy ko call karo', 'haan'), isTrue);
+    expect(await run('call karo'), isFalse); // Not the call before it.
+    audio.replies.clear();
+    expect(await run('mummy ko call karo', 'nahi'), isFalse);
+    expect(await run('torch jalao'), isTrue);
+
+    // The next command starts while VANI is still saying what went wrong.
+    final failed = run('call karo');
+    final next = run('torch jalao');
+    expect(await failed, isFalse);
+    expect(await next, isTrue);
+  });
+
   // The real actions, on a pretend phone.
   group('who is really reached', () {
     Future<void> really(String command, Map<String, String> contacts,

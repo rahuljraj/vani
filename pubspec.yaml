@@ -41,6 +41,11 @@ dependencies:
   # ── Networking ──────────────────────────────────
   http: ^1.2.0
 
+  # ── Login ───────────────────────────────────────
+  google_sign_in: ^7.2.0
+  flutter_secure_storage: ^11.2.0 # Login tokens
+  crypto: ^3.0.6
+
 dependency_overrides:
   # record_linux 0.7.2 is incompatible with record_platform_interface 1.5.0;
   # force the updated implementation that matches the interface.

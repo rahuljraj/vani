@@ -77,6 +77,24 @@ class PermissionService {
     }
   }
 
+  /// Such as "1.1.0".
+  Future<String> appVersion() async {
+    try {
+      return await _channel.invokeMethod<String>('appVersion') ?? 'unknown';
+    } catch (e) {
+      return 'unknown';
+    }
+  }
+
+  /// The phone is ringing, or someone is talking on it.
+  Future<bool> isInCall() async {
+    try {
+      return await _channel.invokeMethod<bool>('isInCall') ?? false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // ── Check All Required Permissions ────────────
   Future<Map<String, bool>> checkAllPermissions() async {
     return {

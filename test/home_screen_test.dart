@@ -397,32 +397,38 @@ void main() {
     expect(phone.actions, isEmpty);
   });
 
-  testWidgets('Boliye and Likhiye work on the pages behind the menu',
+  testWidgets('Boliye and Likhiye are only on the home screen', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, 1000);
+    for (final page in [null, 'Baatein', 'Bhasha']) {
+      if (page != null) {
+        await tester.tap(find.text(page));
+        await wait(tester, 1000);
+      }
+      expect(find.text('Boliye'), findsNothing);
+      expect(find.text('Likhiye'), findsNothing);
+      if (page != null) {
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      }
+      await wait(tester, 1000);
+    }
+  });
+
+  testWidgets('the tile closes an open page before VANI listens',
       (tester) async {
     await open(tester);
-    Future<void> openChats() async {
-      await tester.tap(find.byTooltip('Menu'));
-      await wait(tester, 1000);
-      await tester.tap(find.text('Baatein'));
-      await wait(tester, 1000);
-      expect(find.text('Baat dhundhiye'), findsOneWidget);
-    }
-
-    await openChats();
-    await tester.tap(find.text('Boliye'));
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, 1000);
+    await tester.tap(find.text('Baatein'));
+    await wait(tester, 1000);
+    phone.autoListen = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await wait(tester, 1000);
     expect(mic.starts, 1);
     expect(stop, findsOneWidget);
-    mic.heard = 'torch chalu karo';
-    mic.goQuiet();
-    await wait(tester, 2000);
-    expect(phone.actions, ['torch:true']);
-
-    await openChats();
-    await tester.tap(find.text('Likhiye'));
-    await wait(tester, 1000);
-    expect(find.text('Yahan likhiye'), findsOneWidget);
-    expect(mic.starts, 1);
+    expect(find.text('Baat dhundhiye'), findsNothing);
   });
 
   testWidgets('"Sab hatayein" deletes every chat, only after a yes',
