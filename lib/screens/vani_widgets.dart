@@ -440,3 +440,58 @@ class VaniPage extends StatelessWidget {
         ),
       );
 }
+
+class NewChatButton extends StatelessWidget {
+  const NewChatButton({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: SizedBox(
+        width: 140,
+        child: VaniButton(
+          label: 'Nayi baat',
+          icon: Icons.add_rounded,
+          color: look.panel,
+          onColor: look.text,
+          height: 48,
+          fontSize: 18,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+/// True only if the user taps the delete button.
+Future<bool> confirmDelete(
+    BuildContext context, String title, String text) async {
+  final look = VaniLook.of(context);
+  TextStyle style(Color color, double size) =>
+      TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w700);
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: look.background,
+          scrollable: true,
+          title: Text(title, style: style(look.text, 24)),
+          content: Text(text,
+              style:
+                  TextStyle(color: look.softText, fontSize: 19, height: 1.35)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('Rehne dijiye', style: style(look.text, 19)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Hatayein', style: style(look.danger, 19)),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}

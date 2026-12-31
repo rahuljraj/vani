@@ -85,6 +85,25 @@ class MissLog {
 
   Future<int> count() async => (await entries()).length;
 
+  /// Drops these utterances, when the user deletes the chat they are in.
+  Future<void> forget(Iterable<String> utterances) async {
+    try {
+      final gone = {for (final u in utterances) u.trim()};
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_key) ?? <String>[];
+      final kept = raw.where((s) {
+        try {
+          return !gone.contains((jsonDecode(s) as Map)['u']);
+        } catch (_) {
+          return false; // Unreadable, so it can't be checked.
+        }
+      }).toList();
+      if (kept.length < raw.length) await prefs.setStringList(_key, kept);
+    } catch (e) {
+      _log.e('MissLog.forget failed: $e');
+    }
+  }
+
   Future<void> clear() async {
     try {
       final prefs = await SharedPreferences.getInstance();

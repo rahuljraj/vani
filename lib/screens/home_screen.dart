@@ -13,6 +13,7 @@ import '../services/app_deep_links.dart';
 import '../services/app_registry.dart';
 import '../services/audio_service.dart';
 import '../services/call_flow.dart';
+import '../services/chat_store.dart';
 import '../services/contacts_service.dart';
 import '../services/intent_service.dart';
 import '../services/people.dart';
@@ -34,12 +35,6 @@ const homeTiles = [
 /// On the big card on the home screen.
 const homeExample = 'Mummy ko call karo';
 
-class _Line {
-  const _Line(this.text, {required this.isUser});
-  final String text;
-  final bool isUser;
-}
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -53,8 +48,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   VaniState _state = VaniState.idle;
 
-  /// This visit only. Nothing is saved.
-  final _talk = <_Line>[];
+  /// The open conversation is `_chats.current`.
+  final _chats = ChatStore.instance;
+  List<ChatLine> get _talk => _chats.current?.lines ?? const [];
 
   /// The words so far, while listening.
   String _hearing  = '';
@@ -72,6 +68,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _router.onStatus = _reply;
     People.instance.load();
+    _chats.load();
     _checkAutoListen();
   }
 
@@ -107,10 +104,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Adds what VANI says to the conversation, once.
   void _reply(String text) {
     if (!mounted || text.isEmpty) return;
+    // Late news about a command from before "Nayi baat".
+    if (!_inChat && _chats.current == null) return;
     if (_talk.isNotEmpty && !_talk.last.isUser && _talk.last.text == text) {
       return;
     }
-    setState(() => _talk.add(_Line(text, isUser: false)));
+    setState(() => _chats.add(text, isUser: false));
   }
 
   /// The command being worked out must not act any more.
@@ -148,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await TtsService.instance.stop();
     if (!mounted) return;
     setState(() {
-      if (forget) _talk.clear();
+      if (forget) _chats.startNew();
       _pendingChoice = null;
       _isTyping = false;
       _inChat = false;
@@ -168,14 +167,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(() => _isTyping = true);
   }
 
-  void _openMenu() {
-    _stopCurrent(); // Cancel must never be hidden behind a page
-    Navigator.push(
-        context, MaterialPageRoute<void>(builder: (_) => const MenuScreen()));
+  /// Before another page opens. Cancel and an open mic must never be hidden
+  /// behind it.
+  Future<bool> _pause() async {
+    if (_micBusy) return false;
+    if (_state == VaniState.listening) await _cancelListening();
+    await _stopCurrent();
+    return mounted;
   }
 
-  void _openPage(String route) {
-    _stopCurrent();
+  Future<void> _openMenu() async {
+    if (!await _pause() || !mounted) return;
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => MenuScreen(onOpenChat: _openChat)));
+    if (!mounted) return;
+    // The open chat may have been deleted there.
+    setState(() {
+      if (_chats.current == null) _inChat = false;
+    });
+  }
+
+  /// From the list of old chats.
+  void _openChat(Chat? chat) {
+    final home = ModalRoute.of(context);
+    Navigator.popUntil(context, (route) => route == home);
+    setState(() {
+      chat == null ? _chats.startNew() : _chats.open(chat);
+      _pendingChoice = null;
+      _isTyping = false;
+      _inChat = chat != null;
+    });
+  }
+
+  Future<void> _openPage(String route) async {
+    if (!await _pause() || !mounted) return;
     Navigator.pushNamed(context, route);
   }
 
@@ -251,12 +278,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final command = ++_command;
     bool isCurrent() => mounted && command == _command;
     await _router.calls.cancel(CallStop.newCommand);
+    await _chats.load(); // So that the newest chat goes on.
     if (!isCurrent()) return isCurrent;
     setState(() {
       _state         = VaniState.thinking;
       _inChat        = true;
       _pendingChoice = null;   // dismiss any stale choice on a new command
-      _talk.add(_Line(text, isUser: true));
+      _chats.add(text, isUser: true);
     });
     return isCurrent;
   }
@@ -266,6 +294,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_micBusy) return;
     final isCurrent = await _begin('${contact.name} ko call karo');
     if (!isCurrent()) return;
+    _chats.setKind('phone_dial');
     final isSaved = await ContactsService.instance.isStillSaved(contact);
     if (!isCurrent()) return;
     setState(() => _state = VaniState.speaking);
@@ -292,6 +321,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final intent = await IntentService.instance.process(text);
 
     if (!isCurrent()) return;
+    _chats.setKind(intent.actionCode);
 
     // VANI needs the user to pick an app → show buttons, don't act yet.
     if (intent.actionCode == 'disambiguate') {
@@ -415,22 +445,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   color: look.text, fontSize: 28, fontWeight: FontWeight.w800),
         ),
       ),
-      if (!isHome && !hasCall) ...[
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 140,
-          child: VaniButton(
-            label: 'Nayi baat',
-            icon: Icons.add_rounded,
-            stacked: false,
-            color: look.panel,
-            onColor: look.text,
-            height: 48,
-            fontSize: 18,
-            onTap: () => _goHome(forget: true),
-          ),
-        ),
-      ],
+      if (!isHome && !hasCall)
+        NewChatButton(onTap: () => _goHome(forget: true)),
     ]);
   }
 
@@ -583,25 +599,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ── Conversation ────────────────────────────────
   Widget _buildTalk(VaniLook look) {
     final choices = _buildChoices(look);
-    return ListView(
+    final isListening = _state == VaniState.listening;
+    final talk = _talk;
+    return ListView.builder(
       reverse: true,
-      children: [
-        if (choices != null) choices,
-        if (_state == VaniState.listening) _buildHearing(look),
-        for (final line in _talk.reversed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: line.isUser
-                ? Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 40),
-                      child: _buildSaid(look, line.text),
-                    ),
-                  )
-                : _buildAnswer(look, line.text),
-          ),
-      ],
+      itemCount: talk.length + 1,
+      itemBuilder: (_, i) {
+        if (i == 0) {
+          return Column(children: [
+            if (isListening) _buildHearing(look),
+            if (choices != null) choices,
+          ]);
+        }
+        final line = talk[talk.length - i];
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: line.isUser
+              ? Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 40),
+                    child: _buildSaid(look, line.text),
+                  ),
+                )
+              : _buildAnswer(look, line.text),
+        );
+      },
     );
   }
 

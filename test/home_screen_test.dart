@@ -1,6 +1,7 @@
 // Home and the conversation, with the mic button and the call questions.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:vani/screens/people_screen.dart';
 import 'package:vani/screens/vani_widgets.dart';
 import 'package:vani/services/app_registry.dart';
 import 'package:vani/services/audio_service.dart';
+import 'package:vani/services/chat_store.dart';
 import 'package:vani/services/contacts_service.dart';
 import 'package:vani/services/fast_intent_engine.dart';
 import 'package:vani/services/people.dart';
@@ -83,6 +85,10 @@ void main() {
   late FakeTts tts;
   late _Mic mic;
 
+  late Directory chatFolder;
+  setUp(() => chatFolder = Directory.systemTemp.createTempSync('vani_chats'));
+  tearDown(() => chatFolder.deleteSync(recursive: true));
+
   Future<void> open(WidgetTester tester,
       {Map<String, String> contacts = const {'Raju': '9000000001'},
       List<Contact> people = const []}) async {
@@ -90,6 +96,7 @@ void main() {
     await phone.install();
     SharedPreferences.setMockInitialValues({});
     People.instanceForTest = null;
+    ChatStore.instanceForTest = ChatStore(folder: chatFolder);
     for (final person in people) {
       await People.instance.add(person);
     }
@@ -269,6 +276,87 @@ void main() {
     expect(home, findsOneWidget);
     await say('torch band karo');
     expect(find.text('torch chalu karo'), findsNothing);
+  });
+
+  Future<void> say(WidgetTester tester, String words) async {
+    await tester.tap(talk);
+    await wait(tester);
+    mic.heard = words;
+    mic.goQuiet();
+    await wait(tester, 2000);
+  }
+
+  testWidgets('chats survive a restart, and the newest one goes on',
+      (tester) async {
+    await open(tester);
+    await say(tester, 'torch chalu karo');
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    expect(home, findsOneWidget);
+    await say(tester, 'torch band karo');
+    expect(find.text('torch chalu karo'), findsOneWidget);
+    expect(ChatStore.instance.chats, hasLength(1));
+  });
+
+  testWidgets('an old chat can be found, opened, continued and deleted',
+      (tester) async {
+    await open(tester);
+    await say(tester, 'torch chalu karo');
+    await tester.tap(find.text('Nayi baat'));
+    await wait(tester);
+    await say(tester, 'mere liye gaana gao');
+
+    Future<void> openChats() async {
+      await tester.tap(find.byTooltip('Menu'));
+      await wait(tester, 1000);
+      await tester.tap(find.text('Baatein'));
+      await wait(tester, 1000);
+    }
+
+    await openChats();
+    await tester.enterText(find.byType(TextField), 'Torch');
+    await wait(tester);
+    expect(find.text('mere liye gaana gao'), findsNothing);
+    await tester.tap(find.text('torch chalu karo'));
+    await wait(tester, 1000);
+    await say(tester, 'torch band karo');
+    expect(find.text('torch chalu karo'), findsOneWidget);
+    expect(find.text('mere liye gaana gao'), findsNothing);
+    expect(ChatStore.instance.chats, hasLength(2));
+
+    await openChats();
+    await tester.tap(find.byTooltip('Hatayein').first);
+    await wait(tester, 500);
+    await tester.tap(find.text('Rehne dijiye'));
+    await wait(tester, 500);
+    expect(ChatStore.instance.chats, hasLength(2));
+    await tester.tap(find.byTooltip('Hatayein').first);
+    await wait(tester, 500);
+    await tester.tap(find.text('Hatayein'));
+    await wait(tester, 500);
+    expect(find.text('torch chalu karo'), findsNothing);
+    expect(find.text('mere liye gaana gao'), findsOneWidget);
+    expect(chatFolder.listSync(), hasLength(1));
+
+    // The deleted chat was the open one.
+    await tester.binding.handlePopRoute();
+    await wait(tester, 500);
+    await tester.binding.handlePopRoute();
+    await wait(tester, 500);
+    expect(home, findsOneWidget);
+  });
+
+  testWidgets('opening the menu turns the mic off and runs nothing',
+      (tester) async {
+    await open(tester);
+    await tester.tap(talk);
+    await wait(tester);
+    mic.heard = 'torch chalu karo';
+    await tester.tap(find.byTooltip('Menu'));
+    await wait(tester, 2000);
+    expect(mic.stops, 1);
+    expect(find.text('Baatein'), findsOneWidget);
+    expect(phone.actions, isEmpty);
   });
 
   group('people on the home screen', () {
