@@ -2,6 +2,7 @@
 
 import 'package:url_launcher/url_launcher.dart';
 import 'package:logger/logger.dart';
+import '../../core/words.dart';
 import '../tts_service.dart';
 import 'maps_action.dart';
 import 'blinkit_action.dart';
@@ -86,8 +87,8 @@ class ActionRouter {
       await _execute(intent);
     } catch (e, st) {
       _log.e('❌ Action failed: ${intent.actionCode}: $e\n$st');
-      await TtsService.instance
-          .speak('Kuch gadbad ho gayi. Dobara try karein?');
+      await _say(tr('Kuch gadbad ho gayi. Dobara try karein?',
+          'Something went wrong. Please try again.'));
     }
   }
 
@@ -104,7 +105,8 @@ class ActionRouter {
     if (intent.actionCode == 'phone_dial') {
       final contact = _sanitizeContact(intent.parameters['contact'] ?? '');
       if (contact.isEmpty) {
-        await _speakFail('Kis ko call karna hai, dobara bolein?');
+        await _speakFail(tr('Kis ko call karna hai, dobara bolein?',
+            'Who do you want to call? Please say it again.'));
         return;
       }
       await calls.run(contact);
@@ -114,11 +116,13 @@ class ActionRouter {
       final pkg  = intent.parameters['package'] ?? '';
       final name = intent.parameters['name'] ?? 'App';
       if (pkg.isEmpty) {
-        await _speakFail('Kaunsa app kholna hai, samajh nahi aaya.');
+        await _speakFail(tr('Kaunsa app kholna hai, samajh nahi aaya.',
+            'I didn\'t understand which app to open.'));
         return;
       }
       final ok = await AppRegistry.instance.launchApp(pkg);
-      if (!ok) await _speakFail('$name nahi khul paya.');
+      if (!ok) await _speakFail(tr('$name nahi khul paya.',
+          'I couldn\'t open $name.'));
       return;
     }
 
@@ -126,7 +130,8 @@ class ActionRouter {
     if (intent.actionCode == 'torch_toggle') {
       final on = (intent.parameters['on'] ?? 'true') == 'true';
       final ok = await TorchAction.setTorch(on);
-      if (!ok) await _speakFail('Torch control nahi ho paya.');
+      if (!ok) await _speakFail(tr('Torch control nahi ho paya.',
+          'I couldn\'t control the torch.'));
       return;
     }
 
@@ -148,9 +153,8 @@ class ActionRouter {
       case AppTarget.none:       break;
       default:
         _log.w('App not yet integrated: ${intent.app}');
-        await TtsService.instance.speak(
-          'Yeh app abhi connect nahi hai. Jaldi aayega!',
-        );
+        await _say(tr('Yeh app abhi connect nahi hai. Jaldi aayega!',
+            'This app isn\'t connected yet. Coming soon!'));
     }
   }
   Future<void> _speakFail(String message) => _say(message);
@@ -185,14 +189,14 @@ class ActionRouter {
       _log.w('🔎 Pinned deep-link failed for $name, falling back');
     }
 
-    // Fallback: open the app plain — honest copy, no fake "dhundh raha hoon".
+    // Fallback: open the app plain — honest copy, no fake "dhundh rahi hoon".
     if (pkg.isNotEmpty) {
       final ok = await AppRegistry.instance.launchApp(pkg);
       if (ok) {
         _log.i('🔎 Deep-link fallback: opened $name plain');
         if (query.isNotEmpty) {
-          await TtsService.instance
-              .speak('$name khul gaya — $query wahan khud dhundhna.');
+          await _say(tr('$name khul gaya — $query wahan khud dhundhna.',
+              '$name is open. Please search for $query there yourself.'));
         }
         return;
       }
@@ -210,7 +214,7 @@ class ActionRouter {
       }
     }
 
-    await _speakFail('$name nahi khul paya.');
+    await _speakFail(tr('$name nahi khul paya.', 'I couldn\'t open $name.'));
   }
 
   Future<void> _handleMaps(VaniIntent intent) async {
@@ -219,43 +223,51 @@ class ActionRouter {
     switch (intent.actionCode) {
       case 'maps_navigate':
         final dest = p['destination'] ?? '';
-        if (dest.isEmpty) { await _speakFail('Kahaan jaana hai, dobara bolein?'); return; }
+        if (dest.isEmpty) { await _speakFail(tr('Kahaan jaana hai, dobara bolein?',
+            'Where do you want to go? Please say it again.')); return; }
         ok = await _maps.navigate(dest);
       case 'maps_nearby':
         final type = p['place_type'] ?? '';
-        if (type.isEmpty) { await _speakFail('Kya dhundhna hai, dobara bolein?'); return; }
+        if (type.isEmpty) { await _speakFail(tr('Kya dhundhna hai, dobara bolein?',
+            'What should I look for? Please say it again.')); return; }
         ok = await _maps.findNearby(type);
       case 'maps_search':
         final q = p['query'] ?? p['destination'] ?? '';
-        if (q.isEmpty) { await _speakFail('Kya dhundhna hai, dobara bolein?'); return; }
+        if (q.isEmpty) { await _speakFail(tr('Kya dhundhna hai, dobara bolein?',
+            'What should I look for? Please say it again.')); return; }
         ok = await _maps.search(q);
       default:
         final dest = p['destination'] ?? '';
-        if (dest.isEmpty) { await _speakFail('Kahaan jaana hai, dobara bolein?'); return; }
+        if (dest.isEmpty) { await _speakFail(tr('Kahaan jaana hai, dobara bolein?',
+            'Where do you want to go? Please say it again.')); return; }
         ok = await _maps.navigate(dest);
     }
-    if (!ok) await _speakFail('Maps nahi khul paya.');
+    if (!ok) await _speakFail(tr('Maps nahi khul paya.', 'I couldn\'t open Maps.'));
   }
 
   Future<void> _handleBlinkit(VaniIntent intent) async {
     final item = intent.parameters['item']     ?? '';
     final qty  = intent.parameters['quantity'] ?? '';
-    if (item.isEmpty) { await _speakFail('Kya order karna hai, dobara bolein?'); return; }
+    if (item.isEmpty) { await _speakFail(tr('Kya order karna hai, dobara bolein?',
+        'What do you want to order? Please say it again.')); return; }
     final ok = await _blinkit.search(item, qty);
-    if (!ok) await _speakFail('Blinkit nahi khul paya.');
+    if (!ok) await _speakFail(tr('Blinkit nahi khul paya.',
+        'I couldn\'t open Blinkit.'));
   }
 
   Future<void> _handleSwiggy(VaniIntent intent) async {
     final item = intent.parameters['item'] ?? intent.parameters['query'] ?? '';
-    if (item.isEmpty) { await _speakFail('Kya order karna hai, dobara bolein?'); return; }
+    if (item.isEmpty) { await _speakFail(tr('Kya order karna hai, dobara bolein?',
+        'What do you want to order? Please say it again.')); return; }
     final ok = await _swiggy.search(item);
-    if (!ok) await _speakFail('Swiggy nahi khul paya.');
+    if (!ok) await _speakFail(tr('Swiggy nahi khul paya.',
+        'I couldn\'t open Swiggy.'));
   }
 
   /// Zomato v1.1 — DEGRADED ON PURPOSE, honestly. The zomato:// search scheme
   /// opens the app but ignores the query (verified Jun 2026), and no working
   /// https app-link is known yet. So: open the app, no fake search promise
-  /// (speak copy says "khol raha hoon"). Web search only if app is missing.
+  /// (speak copy says "khol rahi hoon"). Web search only if app is missing.
   /// Probe for a real link before re-enabling in-app search — see
   /// docs/v1.1-device-checklist.md.
   Future<void> _handleZomato(VaniIntent intent) async {
@@ -271,7 +283,7 @@ class ActionRouter {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       _log.w('Zomato web fallback failed: $e');
-      await _speakFail('Zomato nahi khul paya.');
+      await _speakFail(tr('Zomato nahi khul paya.', 'I couldn\'t open Zomato.'));
     }
   }
 
@@ -285,12 +297,14 @@ class ActionRouter {
     } else {
       ok = await _whatsapp.open(contact);
     }
-    if (!ok) await _speakFail('WhatsApp nahi khul paya. Install hai kya?');
+    if (!ok) await _speakFail(tr('WhatsApp nahi khul paya. Install hai kya?',
+        'I couldn\'t open WhatsApp. Is it installed?'));
   }
 
   Future<void> _handleYouTube(VaniIntent intent) async {
     final query = intent.parameters['query'] ?? '';
-    if (query.isEmpty) { await _speakFail('Kya chalana hai, dobara bolein?'); return; }
+    if (query.isEmpty) { await _speakFail(tr('Kya chalana hai, dobara bolein?',
+        'What should I play? Please say it again.')); return; }
     final enc = Uri.encodeComponent(query);
     final appUri = Uri.parse('vnd.youtube://results?search_query=$enc');
     if (await canLaunchUrl(appUri)) {

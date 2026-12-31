@@ -16,14 +16,6 @@ void main() {
     DeviceOrientation.portraitUp,
   ]);
 
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor:           Colors.transparent,
-      statusBarIconBrightness:  Brightness.light,
-      systemNavigationBarColor: Colors.black,
-    ),
-  );
-
   runApp(
     const ProviderScope(
       child: VaniApp(),

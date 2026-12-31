@@ -9,6 +9,7 @@
 // chooses to share it. Nothing is uploaded.
 
 import '../core/debug_log.dart';
+import '../core/private_words.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
@@ -27,7 +28,7 @@ class MissLog {
   /// failure must not break the voice path.
   Future<void> record(String utterance) async {
     final text = utterance.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || isPrivate(text)) return;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -84,6 +85,25 @@ class MissLog {
   }
 
   Future<int> count() async => (await entries()).length;
+
+  /// Drops these utterances, when the user deletes the chat they are in.
+  Future<void> forget(Iterable<String> utterances) async {
+    try {
+      final gone = {for (final u in utterances) u.trim()};
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_key) ?? <String>[];
+      final kept = raw.where((s) {
+        try {
+          return !gone.contains((jsonDecode(s) as Map)['u']);
+        } catch (_) {
+          return false; // Unreadable, so it can't be checked.
+        }
+      }).toList();
+      if (kept.length < raw.length) await prefs.setStringList(_key, kept);
+    } catch (e) {
+      _log.e('MissLog.forget failed: $e');
+    }
+  }
 
   Future<void> clear() async {
     try {

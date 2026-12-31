@@ -102,6 +102,21 @@ class ContactsService {
     }
   }
 
+  /// Everyone in the phone's contacts, one row per number, by name. Null if
+  /// VANI may not read them.
+  Future<List<Contact>?> all() async {
+    if (!await ensureLoaded()) return null;
+    final seen = <String>{};
+    return _contacts.where((c) => seen.add(_digits(c.number))).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  /// True if this number is still saved under this name.
+  Future<bool> isStillSaved(Contact contact) async =>
+      await ensureLoaded() &&
+      _contacts.any((c) =>
+          sameNumber(c.number, contact.number) && sameName(c, contact));
+
   /// Reads the contacts again next time. They may have changed.
   void refresh() => _loaded = false;
 

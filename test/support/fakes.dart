@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vani/core/words.dart';
 import 'package:vani/services/actions/call_action.dart';
 import 'package:vani/services/actions/maps_action.dart';
 import 'package:vani/services/actions/whatsapp_action.dart';
@@ -158,6 +159,9 @@ class FakePhone {
   /// Holds back every answer about permissions until it completes.
   Completer<void>? permissionGate;
 
+  /// Whether the user gives every permission.
+  bool allows = true;
+
   /// True after a tap on the Quick Settings tile.
   bool autoListen = false;
 
@@ -177,20 +181,24 @@ class FakePhone {
     messenger.setMockMethodCallHandler(_permissions, (call) async {
       await permissionGate?.future;
       if (call.method == 'requestPermissions') {
-        return {for (final p in call.arguments as List) p as int: 1};
+        return {
+          for (final p in call.arguments as List) p as int: allows ? 1 : 0,
+        };
       }
-      return 1;
+      return allows ? 1 : 0;
     });
     messenger.setMockMethodCallHandler(_links, (call) async {
       if (call.method == 'launch') actions.add('link:${call.arguments['url']}');
       return true;
     });
+    Words.language.value = VaniLanguage.hinglish;
     AppRegistry.instanceForTest = null;
     ContactsService.instanceForTest = null;
     await AppRegistry.instance.loadInstalledApps();
 
     _unexpected.clear();
     addTearDown(() {
+      Words.language.value = VaniLanguage.hinglish;
       messenger.setMockMethodCallHandler(_app, null);
       messenger.setMockMethodCallHandler(_links, null);
       messenger.setMockMethodCallHandler(_permissions, null);
@@ -229,6 +237,8 @@ class FakePhone {
         final pending = autoListen;
         autoListen = false;
         return pending;
+      case 'isAppInstalled':
+        return apps.containsKey(args['packageName']);
       case 'setTorch':
         actions.add('torch:${args['on']}');
         return true;

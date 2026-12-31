@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../core/words.dart';
 import 'actions/call_action.dart';
 import 'contacts_service.dart';
 import 'reply_window.dart';
@@ -36,17 +37,22 @@ enum CallMic {
 /// What the screen shows while a call is waiting.
 @immutable
 class PendingCall {
-  const PendingCall(this.name, {required this.needsYes, this.secondsLeft})
+  const PendingCall(this.name,
+      {required this.needsYes, required this.question, this.secondsLeft})
       : choices = const [],
         hasMore = false;
 
   /// A list to pick from. Nobody is called without a tap or a clear "haan".
-  const PendingCall.choose(this.choices, {required this.hasMore})
+  const PendingCall.choose(this.choices,
+      {required this.question, required this.hasMore})
       : name = '',
         needsYes = false,
         secondsLeft = null;
 
   final String name;
+
+  /// What the user must decide, in a few words.
+  final String question;
 
   /// Empty unless the user must pick someone.
   final List<Contact> choices;
@@ -72,13 +78,14 @@ class _Target {
   /// The same person, but now only a clear yes will do.
   _Target askAgain() => _Target(name, number,
       isSure: false,
-      question: 'Theek se sunai nahi diya. $name ko call karun?');
+      question: tr('Theek se sunai nahi diya. $name ko call karun?',
+          'I couldn\'t hear that well. Shall I call $name?'));
 }
 
 class CallFlow {
   CallFlow(this._call, {required this.say, required this.show});
 
-  static const _countdownSeconds = 5;
+  static const countdownSeconds = 5;
   static const _questionSeconds = 8;
 
   /// How long the buttons stay when the mic is of no use. In ticks.
@@ -148,7 +155,19 @@ class CallFlow {
   /// The user tapped "Koi aur".
   void showMore() => _showMore?.call();
 
-  Future<void> run(String spoken) async {
+  Future<void> run(String spoken) => _start((stop) => _run(spoken, stop));
+
+  /// The user tapped this person on the home screen. Same countdown and Cancel
+  /// as a spoken call, because a tap can be an accident.
+  Future<void> runFor(Contact contact) => _start((stop) => _ask(
+      _Target(contact.name, contact.number,
+          isSure: true, question: tr('${contact.name} ko call karun?',
+              'Shall I call ${contact.name}?')),
+      stop,
+      mayChange: false));
+
+  Future<void> _start(
+      Future<void> Function(Completer<CallStop> stop) work) async {
     // Nothing may run between the last check and taking over.
     while (_stop != null) {
       await cancel(CallStop.newCommand);
@@ -156,7 +175,7 @@ class CallFlow {
     final stop = _stop = Completer<CallStop>();
     final done = _done = Completer<void>();
     try {
-      await _run(spoken, stop);
+      await work(stop);
     } finally {
       pending.value = null;
       mic.value = CallMic.none;
@@ -182,7 +201,8 @@ class CallFlow {
     if (stop.isCompleted) return _sayStopped(await stop.future);
     if (people.length > 1) return _choose(spoken, people, stop);
     if (target == null) {
-      await say('$spoken naam contacts mein nahi mila.');
+      await say(tr('$spoken naam contacts mein nahi mila.',
+          'I couldn\'t find $spoken in your contacts.'));
       return;
     }
 
@@ -196,11 +216,13 @@ class CallFlow {
     final match = await ContactsService.instance.find(other);
     if (stop.isCompleted) return _sayStopped(await stop.future);
     if (match == null || !match.isSure) {
-      await say('$other naam contacts mein nahi mila. Call cancel kar diya.');
+      await say(tr('$other naam contacts mein nahi mila. Call cancel kar diya.',
+          'I couldn\'t find $other in your contacts. I cancelled the call.'));
       return;
     }
     if (ContactsService.sameNumber(match.contact.number, target.number)) {
-      await say('Samajh nahi aaya, isliye call nahi kiya.');
+      await say(tr('Samajh nahi aaya, isliye call nahi kiya.',
+          'I didn\'t understand, so I didn\'t call.'));
       return;
     }
     await _ask(_fromMatch(other, match), stop, mayChange: false);
@@ -223,11 +245,15 @@ class CallFlow {
     var isOff = false;
     Timer? timer;
     final timeUp = Completer<void>();
+    final isOnePerson =
+        people.every((c) => ContactsService.sameName(c, people.first));
     void update() {
       if (stop.isCompleted || pick.isCompleted || isOff) return;
       final first = page * _choicesPerPage;
       pending.value = PendingCall.choose(
         shown.skip(first).take(_choicesPerPage).toList(),
+        question: isOnePerson ? tr('Kis number par?',
+            'Which number?') : tr('Kisko call karun?', 'Who should I call?'),
         hasMore: first + _choicesPerPage < shown.length,
       );
     }
@@ -248,15 +274,17 @@ class CallFlow {
 
     mic.value = CallMic.speaking;
     update();
-    final isOnePerson =
-        people.every((c) => ContactsService.sameName(c, people.first));
     await Future.any([
       () async {
         // If it can't be spoken, the list is still there to tap.
         await say(isOnePerson
-            ? '${people.first.name} ke ${people.length} number hain. '
-                'Kis par call karun?'
-            : '$spoken naam ke kai contacts hain. Kisko call karun?');
+            ? tr(
+                '${people.first.name} ke ${people.length} number hain. '
+                    'Kis par call karun?',
+                '${people.first.name} has ${people.length} numbers. '
+                    'Which one should I call?')
+            : tr('$spoken naam ke kai contacts hain. Kisko call karun?',
+                'Several contacts match $spoken. Who should I call?'));
         await Future<void>.delayed(ReplyWindow.tick);
       }(),
       stop.future,
@@ -287,6 +315,12 @@ class CallFlow {
         final fits = ContactsService.narrow(
             people, ReplyWords.nameIn(result.text));
         if (fits.length == 1) named = fits.first;
+        // "Doosra" means the second name on the screen.
+        final position = ReplyWords.positionIn(result.text);
+        final onScreen = shown.skip(page * _choicesPerPage).take(_choicesPerPage);
+        if (fits.isEmpty && position != null) {
+          named = onScreen.elementAtOrNull(position - 1);
+        }
       }
       if (named == null) {
         mic.value = CallMic.tapOnly;
@@ -302,16 +336,19 @@ class CallFlow {
       return _place(_targetFor(await pick.future), stop);
     }
     if (result.saidNo) {
-      return _sayNoCall('Theek hai, call cancel kar diya.');
+      return _sayNoCall(tr('Theek hai, call cancel kar diya.',
+          'Okay, I cancelled the call.'));
     }
     if (named == null) {
-      return _sayNoCall('Jawab nahi mila, isliye call nahi kiya.');
+      return _sayNoCall(tr('Jawab nahi mila, isliye call nahi kiya.',
+          'I got no answer, so I didn\'t call.'));
     }
     await _ask(_targetFor(named), stop, mayChange: false);
   }
 
   _Target _targetFor(Contact contact) => _Target(contact.name, contact.number,
-      isSure: false, question: '${contact.name} ko call karun?');
+      isSure: false, question: tr('${contact.name} ko call karun?',
+          'Shall I call ${contact.name}?'));
 
   Future<_Target?> _findTarget(String spoken, List<Contact> people) async {
     if (_isNumber(spoken)) {
@@ -319,7 +356,8 @@ class CallFlow {
       final digits = spoken.replaceAll(RegExp(r'[^\d+]'), '');
       return _Target(spoken, digits,
           isSure: false,
-          question: '${digits.split('').join(' ')} par call karun?');
+          question: tr('${digits.split('').join(' ')} par call karun?',
+              'Shall I call ${digits.split('').join(' ')}?'));
     }
     final match = await ContactsService.instance.find(spoken);
     if (match != null) return _fromMatch(spoken, match);
@@ -331,7 +369,8 @@ class CallFlow {
         match.contact.name,
         match.contact.number,
         isSure: match.isSure,
-        question: '${match.contact.name} ko call karun?',
+        question: tr('${match.contact.name} ko call karun?',
+            'Shall I call ${match.contact.name}?'),
       );
 
   /// Announces [target] and acts on the answer. Returns another name if the
@@ -343,6 +382,12 @@ class CallFlow {
     void update([int? seconds]) {
       if (stop.isCompleted || isOff) return;
       pending.value = PendingCall(target.name,
+          question: target.isSure
+              ? tr('Call kar rahi hoon', 'Calling')
+              : isRepeat
+                  ? tr('Theek se sunai nahi diya. Call karun?',
+                      'I couldn\'t hear that well. Shall I call?')
+                  : tr('Call karun?', 'Shall I call?'),
           needsYes: !target.isSure, secondsLeft: target.isSure ? seconds : null);
     }
 
@@ -352,7 +397,7 @@ class CallFlow {
     await Future.any([
       () async {
         wasSaid = await say(target.isSure
-            ? '${target.name} ko call kar rahi hoon.'
+            ? tr('${target.name} ko call kar rahi hoon.', 'Calling ${target.name}.')
             : target.question);
         // So the mic doesn't catch the end of VANI's own voice.
         await Future<void>.delayed(ReplyWindow.tick);
@@ -363,12 +408,13 @@ class CallFlow {
 
     var result = const WindowResult(Heard.closed);
     if (!stop.isCompleted && !yes.isCompleted && !wasSaid) {
-      await _sayNoCall('Awaaz nahi chali, isliye call nahi kiya.');
+      await _sayNoCall(tr('Awaaz nahi chali, isliye call nahi kiya.',
+          'My voice didn\'t work, so I didn\'t call.'));
       return null;
     }
     if (!stop.isCompleted && !yes.isCompleted) {
       final window = _window = ReplyWindow(
-        seconds: target.isSure ? _countdownSeconds : _questionSeconds,
+        seconds: target.isSure ? countdownSeconds : _questionSeconds,
         silenceMeansYes: target.isSure,
         inHindi: isRepeat,
         onListening: () => mic.value = CallMic.listening,
@@ -414,18 +460,22 @@ class CallFlow {
       case Heard.silence when target.isSure:
         await _place(target, stop);
       case Heard.silence:
-        await _sayNoCall('Jawab nahi mila, isliye call nahi kiya.');
+        await _sayNoCall(tr('Jawab nahi mila, isliye call nahi kiya.',
+            'I got no answer, so I didn\'t call.'));
       case Heard.unclear:
-        await _sayNoCall('Samajh nahi aaya, isliye call nahi kiya.');
+        await _sayNoCall(tr('Samajh nahi aaya, isliye call nahi kiya.',
+            'I didn\'t understand, so I didn\'t call.'));
       case Heard.failed || Heard.closed:
-        await _sayNoCall('Mic theek se nahi chala, isliye call nahi kiya.');
+        await _sayNoCall(tr('Mic theek se nahi chala, isliye call nahi kiya.',
+            'The mic didn\'t work well, so I didn\'t call.'));
       case Heard.speech:
         final reply = ReplyWords.read(result.text);
         switch (reply.kind) {
           case ReplyKind.yes when result.isComplete && !result.saidNo:
             await _place(target, stop);
           case ReplyKind.no:
-            await _sayNoCall('Theek hai, call cancel kar diya.');
+            await _sayNoCall(tr('Theek hai, call cancel kar diya.',
+                'Okay, I cancelled the call.'));
           // If a no was heard and then vanished, the "name" may be that no.
           case ReplyKind.otherName
               when result.isComplete &&
@@ -435,8 +485,10 @@ class CallFlow {
             return reply.name;
           default:
             await _sayNoCall(result.saidNo
-                ? 'Theek hai, call cancel kar diya.'
-                : 'Samajh nahi aaya, isliye call nahi kiya.');
+                ? tr('Theek hai, call cancel kar diya.',
+                    'Okay, I cancelled the call.')
+                : tr('Samajh nahi aaya, isliye call nahi kiya.',
+                    'I didn\'t understand, so I didn\'t call.'));
         }
     }
     return null;
@@ -457,7 +509,8 @@ class CallFlow {
   }
 
   Future<void> _sayStopped(CallStop why) async {
-    const line = 'Theek hai, call cancel kar diya.';
+    final line = tr('Theek hai, call cancel kar diya.',
+        'Okay, I cancelled the call.');
     // If the user left or started something else, don't talk over it.
     why == CallStop.cancelButton ? await say(line) : show(line);
   }
@@ -467,6 +520,7 @@ class CallFlow {
         stillWanted: () => !stop.isCompleted);
     if (stop.isCompleted && !ok) return _sayStopped(await stop.future);
     pending.value = null;
-    if (!ok) await say('Phone app nahi khul paya.');
+    if (!ok) await say(tr('Phone app nahi khul paya.',
+        'I couldn\'t open the phone app.'));
   }
 }

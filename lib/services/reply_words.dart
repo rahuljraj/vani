@@ -68,6 +68,27 @@ class ReplyWords {
   /// The name in a short answer such as "Sharma ko call karo", or ''.
   static String nameIn(String text) => _name(_split(text));
 
+  static const _positions = {
+    'pehla': 1, 'pahla': 1, 'pehle': 1, 'pahle': 1, 'pehli': 1, 'first': 1,
+    'one': 1, 'ek': 1, '1': 1, 'पहला': 1, 'पहले': 1, 'पहली': 1, 'एक': 1,
+    'doosra': 2, 'dusra': 2, 'doosre': 2, 'dusre': 2, 'doosri': 2, 'dusri': 2,
+    'second': 2, 'two': 2, '2': 2, 'दूसरा': 2, 'दूसरे': 2, 'दूसरी': 2,
+    'teesra': 3, 'tisra': 3, 'teesre': 3, 'tisre': 3, 'teesri': 3, 'third': 3,
+    'three': 3, 'teen': 3, '3': 3, 'तीसरा': 3, 'तीसरे': 3, 'तीन': 3,
+  };
+  static const _besidePosition = {
+    'wala', 'wale', 'wali', 'waala', 'waale', 'vala', 'vale', 'number', 'ko',
+    'call', 'karo', 'kar', 'do', 'par', 'pe', 'ji', 'the',
+    'वाला', 'वाले', 'वाली', 'नंबर', 'को', 'कॉल', 'करो', 'पर',
+  };
+
+  /// 1, 2 or 3 for "pehla", "doosra wala" or "teesre ko", otherwise null. Any
+  /// other word, such as a name, means it is not a position.
+  static int? positionIn(String text) {
+    final words = _split(text).where((w) => !_besidePosition.contains(w));
+    return words.length == 1 ? _positions[words.first] : null;
+  }
+
   static Reply read(String text) {
     final words = _split(text);
     if (words.isEmpty) return const Reply(ReplyKind.unclear);

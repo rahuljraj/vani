@@ -19,6 +19,7 @@
 // compile error.
 
 import 'package:logger/logger.dart';
+import '../core/words.dart';
 import '../models/vani_intent.dart';
 import 'fast_intent_engine.dart';
 import 'miss_log.dart';
@@ -63,7 +64,8 @@ class IntentService {
         type: IntentType.chat,
         app: AppTarget.none,
         parameters: {},
-        speakText: 'Awaaz nahi aayi. Dobara bolein?',
+        speakText: tr('Awaaz nahi aayi. Dobara bolein?',
+            'I didn\'t hear anything. Please say it again.'),
         actionCode: 'none',
       );
     }
@@ -87,9 +89,11 @@ class IntentService {
           // sends them round a loop that can never succeed — they say it three
           // times, get the same reply, and conclude VANI is broken. Say what
           // is actually true instead. The utterance is in MissLog either way.
-          ? 'Maine suna: "$heard" — ye main abhi nahi kar sakti.'
+          ? tr('Maine suna: "$heard" — ye main abhi nahi kar sakti.',
+              'I heard: "$heard". I can\'t do that yet.')
           // Nothing was transcribed — here repeating genuinely might work.
-          : 'Kuch sunayi nahi diya, dobara bolein?',
+          : tr('Kuch sunayi nahi diya, dobara bolein?',
+              'I didn\'t hear anything. Please say it again.'),
       actionCode: 'none',
     );
   }

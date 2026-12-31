@@ -2,6 +2,7 @@
 
 import 'package:url_launcher/url_launcher.dart';
 import 'package:logger/logger.dart';
+import '../../core/words.dart';
 import '../app_registry.dart';
 import '../contacts_service.dart';
 import '../tts_service.dart';
@@ -25,7 +26,8 @@ class WhatsAppAction {
       }
       _log.w('No usable number for "$name" — opening WhatsApp home');
       await TtsService.instance
-          .speak('$name ka number nahi mila — WhatsApp khol raha hoon.');
+          .speak(tr('$name ka number nahi mila — WhatsApp khol rahi hoon.',
+              'I couldn\'t find a number for $name. Opening WhatsApp.'));
     }
     return await AppRegistry.instance.launchApp(_pkg);
   }
@@ -46,7 +48,8 @@ class WhatsAppAction {
     // and say so honestly instead of pretending the draft is ready.
     _log.w('No number for "$contact" — opening WhatsApp home');
     await TtsService.instance.speak(
-        '$contact ka number nahi mila — WhatsApp khol raha hoon, message khud bhejna.');
+        tr('$contact ka number nahi mila — WhatsApp khol rahi hoon, message khud bhejna.',
+            'I couldn\'t find a number for $contact. Opening WhatsApp, please send the message yourself.'));
     return await AppRegistry.instance.launchApp(_pkg);
   }
 

@@ -1,15 +1,14 @@
 // lib/screens/miss_log_screen.dart
 //
-// Viewer for MissLog — the utterances FastIntentEngine could not route.
-// This screen exists so a beta tester can SHOW the founder what VANI
-// missed. It reads the on-device log only. Nothing here uploads: the
-// copy button puts text on the clipboard, and the tester decides what
-// to do with it. Retrieval stays manual and user-initiated.
+// What VANI could not understand, so that a tester can show it to us. It stays
+// on the phone: the copy button only puts the text on the clipboard.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../core/constants.dart';
+import '../core/words.dart';
+import '../core/vani_look.dart';
 import '../services/miss_log.dart';
+import 'vani_widgets.dart';
 
 class MissLogScreen extends StatefulWidget {
   const MissLogScreen({super.key});
@@ -19,9 +18,8 @@ class MissLogScreen extends StatefulWidget {
 }
 
 class _MissLogScreenState extends State<MissLogScreen> {
-
-  List<MissEntry> _entries = [];
-  bool _loading = true;
+  /// Null while loading.
+  List<MissEntry>? _entries;
 
   @override
   void initState() {
@@ -31,251 +29,122 @@ class _MissLogScreenState extends State<MissLogScreen> {
 
   Future<void> _load() async {
     final list = await MissLog.instance.entries();
-    if (mounted) {
-      setState(() {
-        _entries = list;
-        _loading = false;
-      });
-    }
+    if (mounted) setState(() => _entries = list);
   }
 
   Future<void> _copy() async {
     final text = await MissLog.instance.asText();
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Log copied — ab kisi ko bhej sakte hain.'),
-        backgroundColor: VaniColors.surfaceLight,
-        duration: Duration(seconds: 2),
+    final look = VaniLook.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        tr('Copy ho gaya. Ab kisi ko bhej sakte hain.',
+            'Copied. You can send it to someone now.'),
+        style: TextStyle(color: look.background, fontSize: 18),
       ),
-    );
+      backgroundColor: look.text,
+      duration: const Duration(seconds: 2),
+    ));
   }
 
-  Future<void> _confirmClear() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: VaniColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-        title: const Text(
-          'Clear log?',
-          style: TextStyle(
-            color:      VaniColors.primary,
-            fontSize:   17,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: const Text(
-          'Saare unmatched commands delete ho jayenge. '
-          'Yeh wapas nahi aayega.',
-          style: TextStyle(
-            color:    VaniColors.textSecondary,
-            fontSize: 14,
-            height:   1.4,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
-              'Rehne do',
-              style: TextStyle(color: VaniColors.textSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'Clear',
-              style: TextStyle(
-                color:      VaniColors.listening,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true) {
-      await MissLog.instance.clear();
-      await _load();
+  Future<void> _clear() async {
+    if (!await confirmDelete(
+        context,
+        tr('Ye list hatayein?', 'Delete this list?'),
+        tr('Saare commands hat jayenge. Ye wapas nahi aayenge.',
+            'All commands will be deleted. They can\'t be brought back.'))) {
+      return;
     }
+    await MissLog.instance.clear();
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: VaniColors.background,
-      appBar: AppBar(
-        backgroundColor: VaniColors.background,
-        elevation:       0,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: const Icon(Icons.arrow_back_ios_rounded,
-            color: VaniColors.textSecondary, size: 20),
-        ),
-        title: const Text(
-          'Missed Commands',
-          style: TextStyle(
-            color:      VaniColors.primary,
-            fontSize:   18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          if (_entries.isNotEmpty) ...[
-            IconButton(
-              onPressed: _copy,
-              tooltip: 'Copy',
-              icon: const Icon(Icons.copy_rounded,
-                color: VaniColors.textSecondary, size: 20),
+    final look = VaniLook.of(context);
+    final entries = _entries;
+    return VaniPage(
+      title: tr('Jo nahi samjhi', 'Not understood'),
+      child: entries == null
+          ? Center(child: CircularProgressIndicator(color: look.main))
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 20),
+              children: [
+                Text(
+                  entries.isEmpty
+                      ? tr('Abhi tak koi command miss nahi hui. Jab VANI kisi baat ko samajh nahi paayegi, woh yahan dikhegi.',
+                          'No commands were missed so far. When VANI doesn\'t understand something, it appears here.')
+                      : tr('VANI ye baatein nahi samjhi. Ye list isi phone mein hai.',
+                          'VANI didn\'t understand these. This list stays on your phone.'),
+                  style: TextStyle(
+                      color: look.softText, fontSize: 18, height: 1.4),
+                ),
+                const SizedBox(height: 16),
+                for (final e in entries) _buildEntry(look, e),
+                if (entries.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    Expanded(
+                      child: VaniButton(
+                        label: 'Copy',
+                        icon: Icons.copy_rounded,
+                        color: look.background,
+                        onColor: look.text,
+                        border: look.line,
+                        height: 60,
+                        fontSize: 19,
+                        onTap: _copy,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: VaniButton(
+                        label: tr('Hatayein', 'Delete'),
+                        icon: Icons.delete_outline_rounded,
+                        color: look.background,
+                        onColor: look.danger,
+                        border: look.line,
+                        height: 60,
+                        fontSize: 19,
+                        onTap: _clear,
+                      ),
+                    ),
+                  ]),
+                ],
+              ],
             ),
-            IconButton(
-              onPressed: _confirmClear,
-              tooltip: 'Clear',
-              icon: const Icon(Icons.delete_outline_rounded,
-                color: VaniColors.textSecondary, size: 20),
-            ),
-          ],
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: VaniColors.border),
-        ),
-      ),
-
-      body: _loading
-        ? const Center(
-            child: CircularProgressIndicator(color: VaniColors.accent),
-          )
-        : _entries.isEmpty
-          ? _emptyState()
-          : _list(),
     );
   }
 
-  Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+  Widget _buildEntry(VaniLook look, MissEntry e) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: look.panel,
+          borderRadius: BorderRadius.circular(24),
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.check_circle_outline_rounded,
-              color: VaniColors.speaking, size: 48),
-            const SizedBox(height: 16),
-            const Text(
-              'Abhi tak koi command miss nahi hui.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color:    VaniColors.textSecondary,
-                fontSize: 15,
-                height:   1.4,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Jab VANI kisi baat ko samajh nahi paayega,\n'
-              'woh yahan record hoga.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color:    VaniColors.textHint,
-                fontSize: 13,
-                height:   1.4,
-              ),
-            ),
+            Text(e.utterance,
+                style: TextStyle(
+                    color: look.text,
+                    fontSize: 20,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(_formatTime(e.at),
+                style: TextStyle(color: look.softText, fontSize: 17)),
           ],
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _list() {
-    return Column(
-      children: [
-        _header(),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-            itemCount: _entries.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, i) => _tile(_entries[i]),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _header() {
-    final n = _entries.length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-      child: Row(
-        children: [
-          Text(
-            n == 1 ? '1 missed command' : '$n missed commands',
-            style: const TextStyle(
-              color:       VaniColors.textHint,
-              fontSize:    12,
-              fontWeight:  FontWeight.w700,
-              letterSpacing: 1.0,
-            ),
-          ),
-          const Spacer(),
-          const Icon(Icons.lock_rounded,
-            color: VaniColors.textHint, size: 13),
-          const SizedBox(width: 5),
-          const Text(
-            'On-device',
-            style: TextStyle(
-              color:    VaniColors.textHint,
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tile(MissEntry e) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color:        VaniColors.surfaceLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: VaniColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            e.utterance,
-            style: const TextStyle(
-              color:    VaniColors.primary,
-              fontSize: 15,
-              height:   1.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _formatTime(e.at),
-            style: const TextStyle(
-              color:    VaniColors.textHint,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // YYYY-MM-DD HH:MM — matches the on-device timestamp, no locale deps.
-  String _formatTime(DateTime t) {
+  // YYYY-MM-DD HH:MM, the same in every language.
+  static String _formatTime(DateTime t) {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${t.year}-${two(t.month)}-${two(t.day)}  '
-           '${two(t.hour)}:${two(t.minute)}';
+        '${two(t.hour)}:${two(t.minute)}';
   }
 }

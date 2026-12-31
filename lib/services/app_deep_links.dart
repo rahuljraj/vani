@@ -29,7 +29,7 @@ class AppDeepLinks {
     // Zomato intentionally ABSENT: zomato://search?keyword= opens the app but
     // ignores the query (verified broken Jun 2026), and no working https
     // app-link is known yet. Absence → graceful fallback to app_launch with
-    // honest "khol raha hoon" copy. Re-add once a probe finds a real link
+    // honest "khol rahi hoon" copy. Re-add once a probe finds a real link
     // (try: adb shell dumpsys package com.application.zomato | grep -A5 VIEW).
 
     // ── E-commerce ──────────────────────────────────────────────────

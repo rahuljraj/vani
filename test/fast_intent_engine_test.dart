@@ -101,7 +101,7 @@ void main() {
 
   group('search inside an app', () {
     expectCommand('youtube pe bhajan chalao', 'youtube_search',
-        {'query': 'bhajan chalao'});
+        {'query': 'bhajan'});
     expectCommand('spotify pe gana dhundho', 'app_search_deeplink',
         {'package': 'com.spotify.music', 'query': 'gana'});
     expectCommand('spotify pe arijit singh dhundho', 'app_search_deeplink',

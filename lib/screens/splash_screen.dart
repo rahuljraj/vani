@@ -3,7 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
+import '../core/vani_look.dart';
+import '../core/words.dart';
 import '../services/tts_service.dart';
+import 'vani_widgets.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -39,6 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _init() async {
+    await Words.load();
     // Init TTS
     await TtsService.instance.initialize();
 
@@ -68,8 +72,9 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final look = VaniLook.of(context);
     return Scaffold(
-      backgroundColor: VaniColors.background,
+      backgroundColor: look.background,
       body: Center(
         child: FadeTransition(
           opacity: _fadeAnim,
@@ -78,33 +83,15 @@ class _SplashScreenState extends State<SplashScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Glow circle
-                Container(
-                  width: 100, height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color:       VaniColors.accent.withValues(alpha: 0.4),
-                        blurRadius:  60,
-                        spreadRadius: 20,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.mic_rounded,
-                    size:  56,
-                    color: VaniColors.primary,
-                  ),
-                ),
+                const VaniMark(),
 
                 const SizedBox(height: 24),
 
                 // App name
-                const Text(
+                Text(
                   VaniStrings.appName,
                   style: TextStyle(
-                    color:       VaniColors.primary,
+                    color:       look.main,
                     fontSize:    52,
                     fontWeight:  FontWeight.w800,
                     letterSpacing: 12,
@@ -114,11 +101,11 @@ class _SplashScreenState extends State<SplashScreen>
                 const SizedBox(height: 8),
 
                 // Tagline
-                const Text(
+                Text(
                   VaniStrings.tagline,
                   style: TextStyle(
-                    color:       VaniColors.textSecondary,
-                    fontSize:    14,
+                    color:       look.softText,
+                    fontSize:    16,
                     letterSpacing: 0.5,
                   ),
                 ),
