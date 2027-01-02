@@ -61,8 +61,8 @@ shouldn't pay the cost of a model.
 
 - **FastIntentEngine** — an on-device rule and pattern matcher resolves roughly
   90% of commands in under 50ms with no model involved and no network call.
-- **Cloud conversational layer** — handles the ambiguous remainder. VANI is
-  usable without it: if it is unavailable, the fast path still works.
+- **Conversational layer (planned)** — for the ambiguous remainder. It is not in
+  the current build: when no rule matches, VANI says it can't do that yet.
 
 The assistant slot launches in ~670ms on a OnePlus Nord CE 2 Lite, measured on
 device.
@@ -88,8 +88,8 @@ usage rather than guesswork; several supported phrasings came directly from it.
 | UI | Flutter (Android) |
 | Native bridge | Kotlin — VoiceInteractionService, telephony, contacts, CameraManager |
 | Fast path | FastIntentEngine (on-device rule matcher) |
-| Conversational layer | Cloud LLM API |
-| Speech-to-text | Google STT (en-IN) with custom phonetic folding |
+| Conversational layer | Planned, not in the current build |
+| Speech-to-text | The phone's speech service, usually Google (en-IN), with custom phonetic folding |
 | Speech output | Android native TTS (hi-IN / en-IN) |
 | App control | Deep links and Android Intents |
 | State | Riverpod |
@@ -101,23 +101,40 @@ Minimum SDK 26. Targets Android 16 (API 36).
 
 ## Privacy
 
-VANI is privacy-conscious by architecture, and honest about where the line
-sits:
+What stays on the phone, and what leaves it, in the current build:
 
-- **Intent understanding and personal data stay on the device.** Contact
-  resolution, phonetic matching and command routing are all local.
-- **Speech-to-text goes to Google (en-IN).** This is disclosed during
-  onboarding. It is the one part of the pipeline that leaves the phone.
-- **The conversational layer is a cloud API call**, used only for commands the
-  on-device engine cannot route.
-- **Android Auto Backup is disabled**, so local app data is never synced to
-  Google Drive.
-- **App actions are local** — deep links and intents act on apps you are
-  already signed into.
-- No account required. No analytics, no tracking servers.
+**Stays on the phone**
 
-We do not claim VANI is fully offline, and never will while STT and the
-conversational layer are network calls.
+- **Understanding commands.** Command matching, contact lookup and phonetic
+  matching run on the device. No AI model is called, on the phone or in the
+  cloud.
+- **Contacts.** VANI reads them to find who to call or message, and does not
+  upload them. The number you choose goes to the phone or WhatsApp app.
+- **Saved chats, and the commands VANI did not understand.** The user can
+  delete them at any time. Lines that mention an OTP, password, bank or card,
+  or have four or more digits in a row, are never saved.
+- **No backup of VANI's data.** Android Auto Backup is disabled, so it is not
+  copied to Google Drive.
+
+**Leaves the phone**
+
+- **Your voice goes to the phone's speech service**, usually Google, which
+  turns it into text. VANI does not save recordings.
+- **Your words go to the app you ask for.** A search, a destination or a
+  message is handed to that app, such as YouTube, Maps, Blinkit or WhatsApp,
+  and its own privacy policy applies.
+
+**When the mic is on**
+
+- When you tap Boliye, an example or the VANI tile, or open VANI with the
+  power button.
+- Before a call, VANI also listens by itself, so you can say "haan" or
+  "nahi". The screen shows when it is listening.
+
+VANI needs no account, and has no analytics or tracking. Setup explains the
+speech service and that your words go to the app you ask for.
+
+We do not claim that VANI is fully offline.
 
 ---
 
